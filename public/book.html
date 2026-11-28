@@ -65,6 +65,13 @@
       </fieldset>
       <fieldset>
         <legend>Where and when?</legend>
+        <div class="field addr-field">
+          <label for="street_address">Your street address</label>
+          <span class="hint" id="street_address_hint">Start typing and pick your address from the list. It helps us find the closest sitter. We only share it with the sitter you confirm.</span>
+          <input type="text" id="street_address" name="street_address" maxlength="200" data-label="Address" autocomplete="street-address" aria-describedby="street_address_hint" data-address-lookup="home">
+          <input type="hidden" name="address_lat" data-type="float">
+          <input type="hidden" name="address_lon" data-type="float">
+        </div>
         <div class="field">
         <label for="suburb_slug">Suburb <span class="req">*</span></label>
         <select id="suburb_slug" name="suburb_slug" data-label="Suburb" required>
@@ -90,18 +97,31 @@
       </fieldset>
       <fieldset>
         <legend>Your pets</legend>
-        <div class="field">
-          <span class="label">What pets do you have? <span class="req">*</span></span>
-          <div class="options cols-2" data-required-group="pet_types" data-required-message="Choose at least one type of pet."><label class="option compact"><input type="checkbox" name="pet_types" value="dog" data-type="array" data-label="Pets"> Dogs</label><label class="option compact"><input type="checkbox" name="pet_types" value="cat" data-type="array" data-label="Pets"> Cats</label><label class="option compact"><input type="checkbox" name="pet_types" value="bird" data-type="array" data-label="Pets"> Birds</label><label class="option compact"><input type="checkbox" name="pet_types" value="small_pet" data-type="array" data-label="Pets"> Rabbits & small pets</label><label class="option compact"><input type="checkbox" name="pet_types" value="fish" data-type="array" data-label="Pets"> Fish</label><label class="option compact"><input type="checkbox" name="pet_types" value="other" data-type="array" data-label="Pets"> Other</label></div>
+        <p class="hint-text">Add each pet with their name and age. A photo helps your sitter, but it's optional.</p>
+        <div id="pet-list" class="pet-list"></div>
+        <button type="button" class="btn btn-outline btn-add-pet" id="add-pet">+ Add another pet</button>
+        <div class="field" style="margin-top:18px">
+          <label for="pet_details">Anything a sitter should know?</label>
+          <span class="hint">Breeds, feeding, medicine, habits, how they get on with strangers.</span>
+          <textarea id="pet_details" name="pet_details" maxlength="2000" data-label="About the pets" placeholder="e.g. Bella is a friendly Labrador who eats twice a day. Milo needs a thyroid pill at night and hides from strangers at first."></textarea>
         </div>
-        <div class="field">
-          <label for="pet_count">How many pets in total? <span class="req">*</span></label>
-          <input type="number" id="pet_count" name="pet_count" min="1" max="20" required data-type="int" inputmode="numeric" style="max-width:140px" data-label="Number of pets">
+      </fieldset>
+      <fieldset>
+        <legend>Your vet, for emergencies</legend>
+        <p class="hint-text">Optional, but it means your sitter knows exactly where to go if something happens.</p>
+        <div class="field-row">
+          <div class="field">
+            <label for="vet_name">Vet or practice name</label>
+            <input type="text" id="vet_name" name="vet_name" maxlength="120" data-label="Vet" placeholder="e.g. Walmer Veterinary Hospital">
+          </div>
+          <div class="field">
+            <label for="vet_phone">Vet's phone number</label>
+            <input type="tel" id="vet_phone" name="vet_phone" maxlength="20" inputmode="tel" pattern="[0-9+ ()-]{9,20}" data-label="Vet phone">
+          </div>
         </div>
-        <div class="field">
-          <label for="pet_details">Tell us about them</label>
-          <span class="hint">Names, breeds, ages, feeding, meds, anything a sitter should know.</span>
-          <textarea id="pet_details" name="pet_details" maxlength="2000" data-label="About the pets" placeholder="e.g. Bella, 4-year-old Labrador, friendly, eats twice a day. Milo, 10-year-old cat, needs a thyroid pill at night."></textarea>
+        <div class="field addr-field">
+          <label for="vet_address">Vet's address</label>
+          <input type="text" id="vet_address" name="vet_address" maxlength="200" data-label="Vet address" autocomplete="off" data-address-lookup="plain">
         </div>
       </fieldset>
       <fieldset>
@@ -196,6 +216,9 @@
 <script src="/js/settings.js" defer></script>
 <script src="/js/config.js" defer></script>
 <script src="/js/forms.js" defer></script>
+<script src="/js/address.js" defer></script>
+<script src="/js/photos.js" defer></script>
+<script src="/js/pets.js" defer></script>
 <script src="/js/site.js" defer></script>
 </body>
 </html>

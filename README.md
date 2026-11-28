@@ -29,6 +29,9 @@ public/                 The website itself (this is what gets hosted)
   js/forms.js           Sends the forms to Supabase
   js/admin.js           The admin dashboard
   js/sitters.js         Loads the public sitter list for sitters.html
+  js/address.js         Address lookup on the booking and sitter forms (Geoapify)
+  js/pets.js            Pet list (name, type, age, photo) on the booking form
+  js/photos.js          Shrinks and uploads photos to private storage
   js/config.example.js  Example of the generated Supabase config
   img/                  Logos and the social sharing image
   _headers              Security headers (Cloudflare Pages / Netlify)
@@ -66,6 +69,10 @@ Cape Town, and redeploys automatically every time a change is merged on GitHub.
    - `SUPABASE_URL` = your project URL, e.g. `https://abcd1234.supabase.co`
    - `SUPABASE_ANON_KEY` = the **publishable** key, starting `sb_publishable_` (Project Settings >
      API Keys). Never the secret key (`sb_secret_...`) or the `service_role` key.
+   - `GEOAPIFY_KEY` (optional) = turns on the address lookup on the booking form. Free account at
+     https://www.geoapify.com (3,000 lookups a day, no card). In its dashboard, restrict the key to
+     your domains (`furkidshome.co.za`, `*.fur-kids-home.pages.dev`). Without it, the address box is
+     a normal text box.
 5. Deploy. You get a free `*.pages.dev` address to check before the domain is live.
 6. **Custom domains > Set up a domain**, enter `furkidshome.co.za` and follow the steps.
    At Vox, either move the domain's nameservers to Cloudflare (easiest), or add the
@@ -120,6 +127,12 @@ they've agreed), optionally set the name shown (for example "Thandi M.") and a s
 make sure their status is **approved**. They then appear on `/sitters.html` under every suburb
 they cover. Only their display name, intro, areas, services, pets and completed vetting checks
 are public, never their phone, email or full name.
+
+**Allocating a sitter:** each booking shows every approved sitter with their approximate
+distance from the owner's house (straight line), nearest first, and flags anyone outside the
+travel distance they gave, or who doesn't offer that service. Pet photos, the emergency vet and
+the sitter's photo and home address show in the booking and sitter views. Photos are private:
+they're shown to you through links that expire after an hour.
 
 **After a completed sit:** open the booking and use **Ask for a review on WhatsApp** to send the
 owner a ready-written message with your review link.

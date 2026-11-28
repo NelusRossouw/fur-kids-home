@@ -38,6 +38,9 @@
       } else if (el.type === "radio") {
         if (el.checked) data[el.name] = el.value;
         else if (!(el.name in data)) data[el.name] = null;
+      } else if (type === "float") {
+        var f = parseFloat(el.value);
+        data[el.name] = isNaN(f) ? null : f;
       } else if (type === "int") {
         var n = parseInt(el.value, 10);
         data[el.name] = isNaN(n) ? null : n;
@@ -88,6 +91,7 @@
       if (val === false) val = "No";
       lines.push(key + ": " + val);
     });
+    if (form.fkhExtra && form.fkhExtra.summaryLines) lines = lines.concat(form.fkhExtra.summaryLines());
     return lines.join("\n");
   }
 
@@ -100,7 +104,7 @@
   }
 
   function validate(form, data) {
-    var problems = [];
+    var problems = form.fkhExtra && form.fkhExtra.problems ? form.fkhExtra.problems() : [];
     form.querySelectorAll("[data-required-group]").forEach(function (group) {
       var name = group.getAttribute("data-required-group");
       if (!data[name] || !data[name].length) problems.push(group.getAttribute("data-required-message"));
@@ -140,6 +144,7 @@
   function success(form) {
     var done = document.getElementById(form.getAttribute("data-success"));
     form.reset();
+    if (form.fkhExtra && form.fkhExtra.reset) form.fkhExtra.reset();
     if (done) {
       form.hidden = true;
       done.hidden = false;
@@ -167,6 +172,11 @@
       if (hp && hp.value) { success(form); return; }
 
       var data = collect(form);
+      // Extra parts of a form (e.g. the pet list on the booking form) add their own fields.
+      if (form.fkhExtra && form.fkhExtra.collect) {
+        var extra = form.fkhExtra.collect();
+        Object.keys(extra).forEach(function (k) { data[k] = extra[k]; });
+      }
       var problems = validate(form, data);
       if (problems.length) {
         showStatus(form, "error", "<p><strong>Please check:</strong></p><ul>" +
@@ -179,10 +189,17 @@
       var label = btn.textContent;
       btn.disabled = true; btn.textContent = "Sending…";
 
-      fetch(C.supabaseUrl.replace(/\/$/, "") + "/rest/v1/" + form.getAttribute("data-table"), {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify(data)
+      // Upload any photos first (they're optional: a failed upload never blocks the request).
+      var before = form.fkhExtra && form.fkhExtra.beforeInsert
+        ? form.fkhExtra.beforeInsert(data, { url: C.supabaseUrl.replace(/\/$/, ""), headers: authHeaders, setLabel: function (t) { btn.textContent = t; } })
+        : Promise.resolve();
+      before.catch(function () {}).then(function () {
+        btn.textContent = "Sending…";
+        return fetch(C.supabaseUrl.replace(/\/$/, "") + "/rest/v1/" + form.getAttribute("data-table"), {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify(data)
+        });
       }).then(function (res) {
         if (!res.ok) return res.text().then(function (t) { throw new Error(t || res.statusText); });
         success(form);

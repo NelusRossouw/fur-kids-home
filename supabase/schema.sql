@@ -81,6 +81,14 @@ create table public.booking_requests (
   service_code    text not null references public.service_types (code),
   suburb_slug     text references public.suburbs (slug),
   area_other      text check (char_length(area_other) <= 80),
+  street_address  text check (char_length(street_address) <= 200),  -- private: admins only
+  address_lat     numeric(9,6) check (address_lat between -90 and 90),
+  address_lon     numeric(9,6) check (address_lon between -180 and 180),
+  pets            jsonb not null default '[]'::jsonb   -- [{name, type, age, photo_path}]
+                  check (jsonb_typeof(pets) = 'array' and jsonb_array_length(pets) <= 20 and pg_column_size(pets) <= 8000),
+  vet_name        text check (char_length(vet_name) <= 120),
+  vet_phone       text check (char_length(vet_phone) <= 20),
+  vet_address     text check (char_length(vet_address) <= 200),
   start_date      date not null,
   end_date        date not null,
   pet_types       text[] not null default '{}'
@@ -146,6 +154,12 @@ create table public.sitter_applications (
   show_on_site     boolean not null default false,
   public_name      text check (char_length(public_name) between 2 and 40),
   public_blurb     text check (char_length(public_blurb) <= 300),
+  photo_path       text check (char_length(photo_path) <= 200),   -- in the private sitter-photos bucket
+  website_consent  boolean not null default false,               -- ticked by the sitter on the form
+  street_address   text check (char_length(street_address) <= 200),  -- private: matching only
+  address_lat      numeric(9,6) check (address_lat between -90 and 90),
+  address_lon      numeric(9,6) check (address_lon between -180 and 180),
+  travel_km        smallint check (travel_km between 1 and 100),
   admin_notes      text,
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now(),
@@ -442,13 +456,15 @@ create policy "Admins manage services" on public.service_types
   for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- ---------- Intake tables: website can INSERT only, into visitor columns ----------
-grant insert (service_code, suburb_slug, area_other, start_date, end_date, pet_types, pet_count,
+grant insert (service_code, suburb_slug, area_other, street_address, address_lat, address_lon, pets,
+              vet_name, vet_phone, vet_address, start_date, end_date, pet_types, pet_count,
               pet_details, full_name, email, phone, whatsapp_ok, notes, how_heard, source, popia_consent)
   on public.booking_requests to anon, authenticated;
 
 grant insert (full_name, email, phone, whatsapp_ok, home_suburb_slug, area_other, suburbs_covered,
               has_transport, services_offered, pet_types, availability, experience, about, how_heard,
-              source, consent_checks, popia_consent)
+              source, consent_checks, popia_consent, photo_path, website_consent,
+              street_address, address_lat, address_lon, travel_km)
   on public.sitter_applications to anon, authenticated;
 
 grant insert (full_name, email, phone, message, source, popia_consent)
@@ -639,10 +655,11 @@ grant execute on function private.is_admin(), private.my_owner_id(), private.my_
 revoke execute on function public.set_updated_at(), public.guard_admin_columns() from public, anon, authenticated;
 
 -- Public list of approved sitters for the website (public columns only).
-create or replace function public.public_sitters()
+create function public.public_sitters()
 returns table (
   public_name        text,
   blurb              text,
+  photo_path         text,
   home_suburb_slug   text,
   suburbs_covered    text[],
   services_offered   text[],
@@ -657,6 +674,7 @@ language sql stable security definer set search_path = '' as $$
   select
     coalesce(s.public_name, split_part(s.full_name, ' ', 1)),
     s.public_blurb,
+    s.photo_path,
     s.home_suburb_slug,
     s.suburbs_covered,
     s.services_offered,
@@ -670,19 +688,58 @@ language sql stable security definer set search_path = '' as $$
   where s.status = 'approved' and s.show_on_site
   order by s.created_at;
 $$;
-
 revoke execute on function public.public_sitters() from public;
 grant execute on function public.public_sitters() to anon, authenticated;
+
+-- True only for the photo of an approved sitter who is shown on the website.
+create or replace function public.sitter_photo_is_public(object_name text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.sitter_applications s
+    where s.photo_path = object_name and s.status = 'approved' and s.show_on_site
+  );
+$$;
+revoke execute on function public.sitter_photo_is_public(text) from public;
+grant execute on function public.sitter_photo_is_public(text) to anon, authenticated;
 
 -- =====================================================================
 -- STORAGE: private buckets for sitter documents and visit photos
 -- =====================================================================
--- No storage policies yet, so only the dashboard (and the step 2 app's
--- server code) can open these files. Never make them public (POPIA).
+-- sitter-documents and visit-photos have no policies, so only the dashboard
+-- can open them. pet-photos and sitter-photos: see the policies below.
+-- Never make any bucket public (POPIA).
 insert into storage.buckets (id, name, public) values
   ('sitter-documents', 'sitter-documents', false),
   ('visit-photos', 'visit-photos', false)
 on conflict (id) do nothing;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('pet-photos',    'pet-photos',    false, 5242880, array['image/jpeg','image/png','image/webp','image/heic','image/heif']),
+  ('sitter-photos', 'sitter-photos', false, 5242880, array['image/jpeg','image/png','image/webp','image/heic','image/heif'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- Website: upload only, into a fresh folder, never overwrite, list or read.
+create policy "Website uploads pet photos" on storage.objects
+  for insert to anon, authenticated
+  with check (bucket_id = 'pet-photos' and (storage.foldername(name))[1] = 'requests');
+create policy "Website uploads sitter photos" on storage.objects
+  for insert to anon, authenticated
+  with check (bucket_id = 'sitter-photos' and (storage.foldername(name))[1] = 'applications');
+
+-- Anyone may view the photo of an approved sitter shown on the website.
+create policy "Public sitter photos are viewable" on storage.objects
+  for select to anon, authenticated
+  using (bucket_id = 'sitter-photos' and public.sitter_photo_is_public(name));
+
+-- Admins can view and remove all pet and sitter photos.
+create policy "Admins read pet and sitter photos" on storage.objects
+  for select to authenticated
+  using (bucket_id in ('pet-photos', 'sitter-photos') and (select private.is_admin()));
+create policy "Admins delete pet and sitter photos" on storage.objects
+  for delete to authenticated
+  using (bucket_id in ('pet-photos', 'sitter-photos') and (select private.is_admin()));
+
 
 -- Reminders:
 -- * Never store alarm codes or gate codes. Owners give them to the sitter
