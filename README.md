@@ -204,6 +204,38 @@ Setup: run `supabase/migrations/20261128e_rates.sql` once in the Supabase SQL Ed
 
 Setup: run `supabase/migrations/20261128f_bank_details_pay_run.sql` once in the Supabase SQL Editor (after the rates file).
 
+## Customers
+
+Every booking request is linked to a customer automatically: first by email (capitals don't matter), otherwise by phone number (`082 123 4567` and `+27 82 123 4567` count as the same). The **Customers** tab in the dashboard lists every customer, with their pets, contact details, total paid, and full history: each booking, its status, sitter, price, payment and number of check-ins. You can keep private notes per customer. Search finds customers by name, email, phone or pet name.
+
+If someone books with a new email and a new phone number, they become a new customer.
+
+Setup: run `supabase/migrations/20261128g_customers.sql` once in the Supabase SQL Editor. It also links all existing bookings.
+
+## Owner reviews on the website
+
+Separate from Google reviews. After a sitting is marked **completed**, open the booking in the dashboard and press **Ask for a review on WhatsApp** (or by email). The owner gets a private link to `/leave-a-review.html`, where they give 1 to 5 stars, a comment and the name to show, and choose whether it may be shown on the website. One review per booking.
+
+New reviews wait on the **Reviews** tab (marked "To approve"). Approve one to show it on the home page ("What pet owners say") and as a star rating on the sitter's card on the Our sitters page. A review the owner didn't agree to share can't be approved, so keep it as private feedback. You can shorten the name shown, but don't edit what owners wrote: hide a review instead. If the Google review link is set in `settings.js`, owners who give 4 or 5 stars are also invited to copy their review to Google.
+
+Setup: run `supabase/migrations/20261128h_reviews.sql` once (after the customers file).
+
+## Statistics
+
+The **Statistics** tab in the dashboard shows, for the last 3, 6 or 12 months or all time:
+- booking requests, paid bookings and conversion
+- revenue, your commission and what was paid to sitters
+- repeat customers
+- revenue month by month, as a chart and a table
+- where requests are now (new, quoted, paid and so on)
+- results by service and by suburb
+- each sitter's paid bookings, payouts, check-ins and rating
+
+It's worked out from the data already in the dashboard, so it needs no setup. Revenue counts the quoted price of paid bookings, in the month the owner paid.
+
+## Backups
+
+A nightly GitHub Action backs up the whole database and every stored photo, encrypted with your own passphrase. It needs four GitHub secrets to start working. See [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md) for setup, how to open a backup, and how to restore.
 ## Payments (Yoco card + EFT) and invoices (Zoho Invoice)
 
 Each booking gets one payment link, `/pay/?t=...`. The owner sees the service, dates and amount,
