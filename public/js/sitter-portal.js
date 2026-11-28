@@ -312,8 +312,8 @@
       myName = String(me.full_name || "").trim().split(/\s+/)[0];
       loadQuickMsgs();
       $("me-name").textContent = "Hello, " + String(me.full_name || "").split(" ")[0];
-      if (me.photo_path) loadPhoto("sitter-photos", me.photo_path, $("me-avatar"), me.full_name);
-      else $("me-avatar").textContent = String(me.full_name || "?").charAt(0).toUpperCase();
+      showAvatar(me);
+      $("photo-change").onclick = function () { photoEditor(me); };
       show("view-app");
       loadBank();
       return refresh();
@@ -443,6 +443,69 @@
       img.addEventListener("click", function () { window.open(u, "_blank", "noopener"); });
       box.appendChild(img);
     });
+  }
+
+  function showAvatar(me) {
+    var box = $("me-avatar"); box.textContent = "";
+    if (me.photo_path) loadPhoto("sitter-photos", me.photo_path, box, me.full_name);
+    else box.textContent = String(me.full_name || "?").charAt(0).toUpperCase();
+  }
+
+  // "Change photo": the sitter's own profile photo. Owners see it in their
+  // portal, and on the Our sitters page if the sitter is shown there.
+  function photoEditor(me) {
+    var box = $("photo-box"); box.textContent = ""; box.classList.remove("hidden");
+    $("photo-change").classList.add("hidden");
+    var cam = h("input", { type: "file", accept: "image/*", capture: "user", class: "visually-hidden", id: "me-photo-cam" });
+    var gal = h("input", { type: "file", accept: "image/*", class: "visually-hidden", id: "me-photo-gal" });
+    var pnote = h("span", { class: "hint pet-photo-note" });
+    var preview = h("img", { class: "pet-preview", alt: "Your new photo", hidden: true });
+    var chosen = null;
+    var msg = h("p", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn btn-primary", type: "submit", disabled: true }, "Save photo");
+    function picked(input, other) {
+      other.value = "";
+      chosen = window.FKH_PHOTOS.check(input, pnote, preview) && input.files && input.files[0] ? input.files[0] : null;
+      btn.disabled = !chosen;
+    }
+    cam.addEventListener("change", function () { picked(cam, gal); });
+    gal.addEventListener("change", function () { picked(gal, cam); });
+    function close() { box.textContent = ""; box.classList.add("hidden"); $("photo-change").classList.remove("hidden"); }
+    var form = h("form", { class: "panel sitting", novalidate: true },
+      h("h3", { text: "Change your photo" }),
+      h("p", { class: "muted small", text: "Pet owners see this photo once a booking with you is paid, and on the Our sitters page if you're shown there. Use a clear, friendly photo of your face, ideally with a pet." }),
+      h("div", { class: "photo-buttons" },
+        cam, h("label", { for: cam.id, class: "btn-small btn-solid" }, "Take a selfie"),
+        gal, h("label", { for: gal.id, class: "btn-small btn-ghost-dark" }, "Choose from gallery")),
+      pnote, preview,
+      h("div", { class: "save-row" }, btn, h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: close }, "Cancel")),
+      msg);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!chosen) { msg.className = "save-msg err"; msg.textContent = "Take or choose a photo first."; return; }
+      busy(btn, true, "Uploading photo..."); msg.className = "save-msg"; msg.textContent = "";
+      fresh().then(function (s) {
+        return window.FKH_PHOTOS.upload({ url: URL_, headers: function () { return { apikey: KEY, Authorization: "Bearer " + s.access_token }; } },
+          "sitter-photos", "sitters/" + me.id + "/" + Date.now().toString(36), chosen)
+          .then(function (path) {
+            if (!path) throw new Error("The photo didn't upload. Please check your signal, or try a different photo.");
+            return rpc("set_my_sitter_photo", { p_path: path }).then(function (old) {
+              // Tidy up the previous photo if it was one uploaded here (older ones are kept for the admin).
+              if (old && old !== path && old.indexOf("sitters/" + me.id + "/") === 0) {
+                fetch(URL_ + "/storage/v1/object/sitter-photos/" + old.split("/").map(encodeURIComponent).join("/"),
+                  { method: "DELETE", headers: { apikey: KEY, Authorization: "Bearer " + s.access_token } }).catch(function () {});
+              }
+              me.photo_path = path;
+            });
+          });
+      }).then(function () {
+        close(); showAvatar(me);
+        setStatus("app-status", "Your new photo is saved. Owners will see it from now on.", "ok");
+      }).catch(function (err) {
+        msg.className = "save-msg err"; msg.textContent = err.message;
+      }).then(function () { busy(btn, false); });
+    });
+    box.appendChild(form);
   }
 
   // ---------------------------------------------------------------- render
