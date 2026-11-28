@@ -215,3 +215,12 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .pay-setup { margin-top: 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 14px; }
 .pay-setup summary { cursor: pointer; font: 600 1rem var(--font-head); color: var(--blue); }
 .pay-setup input[type="text"] { width: 100%; }
+
+/* WhatsApp messages */
+.wa-box { border: 1px solid #DCE9E0; background: #F4FAF6; border-radius: 10px; padding: 12px; margin: 12px 0; }
+.wa-box textarea { width: 100%; font: inherit; margin-top: 6px; }
+.wa-preview { white-space: pre-wrap; background: #E7F6EC; border-radius: 10px; padding: 10px 12px; font-size: .95rem; }
+.placeholders dt code { font-size: .9rem; }
+.template-box summary { cursor: pointer; font-weight: 600; }
+.template-box textarea { width: 100%; font: inherit; }
+.quick-msgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
