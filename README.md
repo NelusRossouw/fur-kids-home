@@ -53,7 +53,8 @@ Cape Town, and redeploys automatically every time a change is merged on GitHub.
    - Build output directory: `public`
 4. Under **Environment variables**, add (once Supabase exists, see below):
    - `SUPABASE_URL` = your project URL, e.g. `https://abcd1234.supabase.co`
-   - `SUPABASE_ANON_KEY` = the **publishable / anon** key (never the `service_role` or secret key)
+   - `SUPABASE_ANON_KEY` = the **publishable** key, starting `sb_publishable_` (Project Settings >
+     API Keys). Never the secret key (`sb_secret_...`) or the `service_role` key.
 5. Deploy. You get a free `*.pages.dev` address to check before the domain is live.
 6. **Custom domains > Set up a domain**, enter `furkidshome.co.za` and follow the steps.
    At Vox, either move the domain's nameservers to Cloudflare (easiest), or add the
@@ -66,7 +67,11 @@ Netlify or Vercel work too, with the same build command and `public` as the outp
 The forms write straight into Supabase. Until it's set up, the forms still work: they
 open a ready-filled WhatsApp message or email instead, so no request is lost.
 
-1. Create a free project at https://supabase.com. Pick the region closest to South Africa (Cape Town if it is offered, otherwise London or Frankfurt).
+The live project is **Fur Kids Home Sitters** (`https://mmqwewexsrddughczwhw.supabase.co`), and
+`supabase/schema.sql` has already been applied to it, including the two private storage buckets.
+To set up a fresh project from scratch:
+
+1. Create a free project at https://supabase.com.
 2. Open **SQL Editor > New query**, paste all of `supabase/schema.sql`, and click **Run**.
 3. In **Project Settings > API**, copy the project URL and the publishable (anon) key into the
    hosting environment variables above, then redeploy.

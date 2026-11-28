@@ -151,6 +151,14 @@
     }
   }
 
+  // New "sb_publishable_..." keys go in the apikey header only. Older JWT
+  // anon keys (they start with "eyJ") also go in the Authorization header.
+  function authHeaders() {
+    var h = { "apikey": C.supabaseAnonKey, "Content-Type": "application/json", "Prefer": "return=minimal" };
+    if (C.supabaseAnonKey.indexOf("eyJ") === 0) h["Authorization"] = "Bearer " + C.supabaseAnonKey;
+    return h;
+  }
+
   document.querySelectorAll("form[data-table]").forEach(function (form) {
     form.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -173,12 +181,7 @@
 
       fetch(C.supabaseUrl.replace(/\/$/, "") + "/rest/v1/" + form.getAttribute("data-table"), {
         method: "POST",
-        headers: {
-          "apikey": C.supabaseAnonKey,
-          "Authorization": "Bearer " + C.supabaseAnonKey,
-          "Content-Type": "application/json",
-          "Prefer": "return=minimal"
-        },
+        headers: authHeaders(),
         body: JSON.stringify(data)
       }).then(function (res) {
         if (!res.ok) return res.text().then(function (t) { throw new Error(t || res.statusText); });
