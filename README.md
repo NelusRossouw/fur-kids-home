@@ -203,6 +203,10 @@ Setup: run `supabase/migrations/20261128e_rates.sql` once in the Supabase SQL Ed
 
 Setup: run `supabase/migrations/20261128f_bank_details_pay_run.sql` once in the Supabase SQL Editor (after the rates file).
 
+## Backups
+
+A nightly GitHub Action backs up the whole database and every stored photo, encrypted with your own passphrase. It needs four GitHub secrets to start working. See [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md) for setup, how to open a backup, and how to restore.
+
 ## Keys and secrets
 
 `public/js/config.js` is created at deploy time and is ignored by git. Never commit it,
