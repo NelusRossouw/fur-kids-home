@@ -184,3 +184,10 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .rates-table input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); }
 .rates-table input:disabled { background: var(--sand); }
 .margin-line.suggest { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+
+/* Payments panel (admin-payments.js) */
+.pay-panel h4 { font-size: 1.02rem; margin: 14px 0 6px; }
+.pay-link { overflow-wrap: anywhere; font-size: .93rem; background: var(--sand); border-radius: var(--radius-sm); padding: 8px 12px; }
+.pay-setup { margin-top: 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 14px; }
+.pay-setup summary { cursor: pointer; font: 600 1rem var(--font-head); color: var(--blue); }
+.pay-setup input[type="text"] { width: 100%; }

@@ -41,7 +41,8 @@ scripts/build-config.mjs  Writes js/config.js from the host's environment variab
 supabase/schema.sql       Database tables and security rules
 supabase/migrations/      Changes to apply to the live project, in date order
 supabase/make-admin.sql   Gives your login access to the admin dashboard
-supabase/functions/       Edge Functions (notify-checkin: check-in emails via Resend)
+supabase/functions/       Edge Functions (notify-checkin: check-in emails via Resend;
+                          pay, admin-payments, yoco-webhook: payments and Zoho invoices)
 ```
 
 ## Everyday changes
@@ -190,6 +191,43 @@ The Services page, the home page and the booking form read these prices when the
 When you allocate a sitter to a booking, the dashboard shows each sitter's travel charge and a suggested price and payout (base price × nights, days or visits, plus travel). Press "Use these amounts" to fill them in, then add any extras by hand. Distances are measured in a straight line, so they slightly under-count the real drive.
 
 Setup: run `supabase/migrations/20261128e_rates.sql` once in the Supabase SQL Editor.
+
+## Payments (Yoco card + EFT) and invoices (Zoho Invoice)
+
+Each booking gets one payment link, `/pay/?t=...`. The owner sees the service, dates and amount,
+and chooses **card** (Yoco's hosted checkout) or **EFT** (your bank details plus the booking's
+reference, e.g. `FK-7Q4M2`). Card payments mark the booking paid automatically through a Yoco
+webhook. For EFT, open the booking in the admin and use **Record a bank transfer**. Either way,
+Zoho Invoice gets the payment recorded against the invoice.
+
+In the admin, open a booking, save the price quoted, then press **Send payment link**. It creates
+or updates the Zoho invoice, emails it with the PDF, and gives you a ready WhatsApp message.
+
+Everything stays off until it's set up. Each part works on its own:
+
+1. Run `supabase/migrations/20261128z_payments_invoices.sql` in the SQL Editor.
+2. Deploy the functions (or ask Claude): `pay` and `yoco-webhook` with JWT verification **off**
+   (`--no-verify-jwt`, since owners and Yoco aren't signed in), and `admin-payments` normally.
+   They share code in `supabase/functions/_shared/`.
+3. Supabase > Edge Functions > **Secrets**:
+   - `SITE_URL`: `https://furkidshome.co.za` (or the pages.dev address for now)
+   - Card: `YOCO_SECRET_KEY` (`sk_test_...` first, `sk_live_...` when ready), from the Yoco portal
+     under Selling online > Payment Gateway. Then press **Connect Yoco** under Payment setup in any
+     booking, which registers the webhook and stores its secret. Press it again after switching to
+     the live key.
+   - EFT: `EFT_BANK`, `EFT_ACCOUNT_NAME`, `EFT_ACCOUNT_NUMBER`, `EFT_BRANCH_CODE`, `EFT_ACCOUNT_TYPE`
+   - Zoho: `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET` (api-console.zoho.com > Self Client) and `ZOHO_DC`
+     (`com`, `eu`, `in`, `com.au`, `jp`, `ca` or `sa`: the end of the address when you're signed in to
+     Zoho). Then in Payment setup, copy the scopes into the Self Client's Generate Code tab, and paste
+     the code into **Connect Zoho** within 10 minutes.
+   - Only once VAT registered: `ZOHO_TAX_ID` (the 15% tax's id in Zoho). Prices are then treated as
+     VAT inclusive.
+4. In Zoho Invoice, switch on the payment thank-you email if you want owners to get a receipt.
+
+Safety: keys live only in Supabase secrets. Webhooks are checked against Yoco's signature and
+rejected after 3 minutes, repeats are ignored, and the amount must match. The pay link shows only a
+first name, service, dates, area and amount. Tests for the signature check:
+`deno test supabase/functions/tests/`.
 
 ## Keys and secrets
 
