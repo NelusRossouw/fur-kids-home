@@ -142,6 +142,10 @@ create table public.sitter_applications (
   references_checked_at timestamptz,
   interviewed_at   timestamptz,
   criminal_check_at timestamptz,
+  -- Public profile, shown on the website only when approved and show_on_site
+  show_on_site     boolean not null default false,
+  public_name      text check (char_length(public_name) between 2 and 40),
+  public_blurb     text check (char_length(public_blurb) <= 300),
   admin_notes      text,
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now(),
@@ -633,6 +637,42 @@ create policy "Admins manage payouts" on public.payouts
 revoke execute on function private.is_admin(), private.my_owner_id(), private.my_sitter_id() from public, anon;
 grant execute on function private.is_admin(), private.my_owner_id(), private.my_sitter_id() to authenticated;
 revoke execute on function public.set_updated_at(), public.guard_admin_columns() from public, anon, authenticated;
+
+-- Public list of approved sitters for the website (public columns only).
+create or replace function public.public_sitters()
+returns table (
+  public_name        text,
+  blurb              text,
+  home_suburb_slug   text,
+  suburbs_covered    text[],
+  services_offered   text[],
+  pet_types          text[],
+  has_transport      boolean,
+  id_checked         boolean,
+  references_checked boolean,
+  interviewed        boolean,
+  criminal_checked   boolean
+)
+language sql stable security definer set search_path = '' as $$
+  select
+    coalesce(s.public_name, split_part(s.full_name, ' ', 1)),
+    s.public_blurb,
+    s.home_suburb_slug,
+    s.suburbs_covered,
+    s.services_offered,
+    s.pet_types,
+    s.has_transport,
+    s.id_checked_at is not null,
+    s.references_checked_at is not null,
+    s.interviewed_at is not null,
+    s.criminal_check_at is not null
+  from public.sitter_applications s
+  where s.status = 'approved' and s.show_on_site
+  order by s.created_at;
+$$;
+
+revoke execute on function public.public_sitters() from public;
+grant execute on function public.public_sitters() to anon, authenticated;
 
 -- =====================================================================
 -- STORAGE: private buckets for sitter documents and visit photos

@@ -122,16 +122,16 @@ a:hover { color: var(--ember); }
 .site-nav .nav-cta { margin-top: 12px; display: grid; gap: 10px; }
 .site-nav .nav-cta a { border: 0; }
 
-@media (min-width: 960px) {
-  .brand img { width: 190px; }
+@media (min-width: 1140px) {
+  .brand img { width: 170px; }
   .nav-toggle { display: none; }
   .site-nav, .site-nav.open {
-    display: flex; position: static; box-shadow: none; border: 0; padding: 0; align-items: center; gap: 18px;
+    display: flex; position: static; box-shadow: none; border: 0; padding: 0; align-items: center; gap: 12px;
   }
-  .site-nav ul { display: flex; gap: 2px; }
-  .site-nav a { border: 0; padding: 8px 10px; font-size: 1rem; }
+  .site-nav ul { display: flex; gap: 0; }
+  .site-nav a { border: 0; padding: 8px 8px; font-size: 1rem; white-space: nowrap; }
   .site-nav .nav-cta { margin: 0; display: flex; gap: 8px; }
-  .site-nav .nav-cta a { padding: 10px 18px; }
+  .site-nav .nav-cta a { padding: 10px 16px; min-height: 44px; font-size: 1rem; }
 }
 
 /* ---------- Buttons ---------- */
@@ -377,3 +377,32 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); outline: 
 .wa-float:hover { color: #fff; background: #18723E; }
 
 .hidden { display: none !important; }
+
+/* ---------- Our sitters ---------- */
+.area-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.area-chip {
+  font: 600 1rem var(--font-head); color: var(--blue); background: var(--white);
+  border: 2px solid var(--line); border-radius: 999px; padding: 8px 16px; min-height: 44px; cursor: pointer;
+}
+.area-chip:hover { border-color: var(--blue); }
+.area-chip[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: var(--white); }
+.sitter-grid { margin-top: 8px; }
+.sitter-card { display: flex; flex-direction: column; }
+.sitter-card .btn { margin-top: auto; }
+.sitter-top { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+.sitter-top h3 { margin: 0; }
+.sitter-top p { margin: 0; }
+.sitter-avatar {
+  flex: 0 0 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
+  background: #FDE6CF; color: var(--ember); font: 600 1.6rem var(--font-head);
+}
+.sitter-blurb { margin-bottom: 12px; }
+.sitter-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 12px; font-size: .95rem; }
+.sitter-facts dt { font-weight: 700; color: var(--muted); }
+.sitter-facts dd { margin: 0; }
+.sitter-checks { list-style: none; padding: 0; margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 6px; }
+.sitter-checks li { font-size: .85rem; font-weight: 700; color: var(--ok); background: #E3F1E8; border-radius: 999px; padding: 3px 10px; }
+.sitter-empty { max-width: 720px; }
+.sitter-empty[hidden] { display: none; }
+.sitter-note { margin-top: 20px; }
+.chips-cta { margin: 24px 0 0; }
