@@ -1,5 +1,5 @@
 /* Fur Kids Home Sitters - service worker for the installable app.
-   (The admin and sitter portals each have an identical copy, so each app
+   (The admin, sitter and owner portals each have an identical copy, so each app
    only controls its own folder.)
 
    - Pages, styles and scripts from this site: always fetched fresh from the

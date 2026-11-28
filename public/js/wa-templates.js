@@ -24,7 +24,9 @@
     { code: "reminder_before", audience: "owner", name: "Reminder before the sit", body:
       "Hi {owner_name}, a reminder that {sitter_name} starts your {service} on {start_date}. Please leave food, leads, litter and the vet's details ready, and give {sitter_name} the keys and any gate or alarm codes in person.\n\nHave a great trip!\nFur Kids Home Sitters" },
     { code: "checkin_update", audience: "owner", name: "Check-in update", body:
-      "Hi {owner_name}, {sitter_name} has just checked in with {pet_names}. All is well. You'll see the photo and note in your email.\n\nFur Kids Home Sitters" },
+      "Hi {owner_name}, {sitter_name} has just checked in with {pet_names}. All is well. You can see every check-in, with the time, note and photo, when you sign in here: {owner_portal_link}\n\nFur Kids Home Sitters" },
+    { code: "owner_portal_invite", audience: "owner", name: "Owner portal invite", body:
+      "Hi {owner_name}, you now have your own Fur Kids Home login. We've sent you an email invite: open it and choose a password. Then you can see your bookings, your sitter's details and every check-in with photos, as it happens: {owner_portal_link}\n\nFur Kids Home Sitters" },
     { code: "review_request", audience: "owner", name: "Ask for a review", body:
       "Hi {owner_name}, thank you for choosing Fur Kids Home Sitters! We hope {pet_names} enjoyed their time with {sitter_name}. If you have a minute, please rate your sitting here. It helps other pet owners and your sitter: {review_link}" },
     // To sitters, from the admin
@@ -49,7 +51,8 @@
     owner_name: "Owner's first name", pet_names: "Pet names", pet_types: "Pet types", pet_count: "Number of pets",
     service: "Service", dates: "Dates", start_date: "Start date", end_date: "End date", suburb: "Suburb",
     amount: "Price quoted", payout: "Sitter payout", reference: "EFT reference", sitter_name: "Sitter's first name",
-    payment_link: "Payment link", review_link: "Review link", portal_link: "Sitter portal link"
+    payment_link: "Payment link", review_link: "Review link", portal_link: "Sitter portal link",
+    owner_portal_link: "Owner portal link (where owners sign in)"
   };
 
   // Joins names: "Bella", "Bella and Milo", "Bella, Milo and Rex".
