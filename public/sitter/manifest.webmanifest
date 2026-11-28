@@ -1,0 +1,17 @@
+{
+  "name": "Fur Kids Sitter",
+  "short_name": "FK Sitter",
+  "description": "Your sittings, check-ins with photos, and payouts.",
+  "id": "/sitter/",
+  "start_url": "/sitter/",
+  "scope": "/sitter/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#17496B",
+  "background_color": "#FBF1E4",
+  "icons": [
+    { "src": "/sitter/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/sitter/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/sitter/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
