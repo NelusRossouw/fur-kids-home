@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book a sitter | Fur Kids Home Sitters</title>
+<meta name="description" content="Request a vetted pet sitter in Gqeberha. House sitting, twice-daily visits or single visits. Free quote, no obligation.">
+<link rel="canonical" href="https://furkidshome.co.za/book.html">
+<meta name="theme-color" content="#17496B">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fur Kids Home Sitters">
+<meta property="og:title" content="Book a sitter | Fur Kids Home Sitters">
+<meta property="og:description" content="Request a vetted pet sitter in Gqeberha. House sitting, twice-daily visits or single visits. Free quote, no obligation.">
+<meta property="og:url" content="https://furkidshome.co.za/book.html">
+<meta property="og:image" content="https://furkidshome.co.za/img/og-image.png">
+<meta property="og:locale" content="en_ZA">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/" aria-label="Fur Kids Home Sitters home"><img src="/img/fur-kids-logo-horizontal.svg" alt="Fur Kids Home Sitters" width="565" height="200"></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span class="bars" aria-hidden="true"></span> Menu</button>
+    <nav class="site-nav" id="site-nav" aria-label="Main">
+      <ul>
+      <li><a href="/">Home</a></li>
+      <li><a href="/how-it-works.html">How it works</a></li>
+      <li><a href="/services.html">Services & prices</a></li>
+      <li><a href="/about.html">Trust & vetting</a></li>
+      <li><a href="/contact.html">Contact</a></li>
+      </ul>
+      <div class="nav-cta">
+        <a class="btn btn-primary" href="/book.html">Book a sitter</a>
+        <a class="btn btn-outline" href="/become-a-sitter.html">Become a sitter</a>
+      </div>
+    </nav>
+  </div>
+</header>
+<main id="main">
+
+<section class="page-hero">
+  <div class="container">
+    <p class="eyebrow">Book a sitter</p>
+    <h1>Tell us what your fur kids need</h1>
+    <p class="lead">It takes about two minutes. We'll come back to you with a matched sitter and a quote, usually within one working day. There's no obligation and nothing to pay yet.</p>
+  </div>
+</section>
+
+<section class="section section-sand" style="padding-top:24px">
+  <div class="container narrow">
+    <form class="form-card" data-table="booking_requests" data-success="book-done" data-email="bookingsEmail" data-summary-title="Sitter booking request">
+      <fieldset>
+        <legend>Which service?</legend>
+        <div class="options"><label class="option"><input type="radio" name="service_code" value="house_sit" required data-label="Service"> <div><strong>House sitting</strong><span>A sitter stays over at your home. Guide: R300 to R450 per night.</span></div></label><label class="option"><input type="radio" name="service_code" value="drop_in_twice_daily" required data-label="Service"> <div><strong>Twice-daily visits</strong><span>Morning and evening visits. Guide: R220 to R300 per day (2 visits).</span></div></label><label class="option"><input type="radio" name="service_code" value="drop_in_once" required data-label="Service"> <div><strong>Single visit</strong><span>One visit, any day you need. Guide: R120 to R160 per visit.</span></div></label></div>
+      </fieldset>
+      <fieldset>
+        <legend>Where and when?</legend>
+        <div class="field">
+        <label for="suburb_slug">Suburb <span class="req">*</span></label>
+        <select id="suburb_slug" name="suburb_slug" data-label="Suburb" required>
+          <option value="">Choose your suburb</option>
+          <option value="walmer">Walmer</option><option value="summerstrand">Summerstrand</option><option value="mill-park">Mill Park</option><option value="lovemore-heights">Lovemore Heights</option><option value="sunridge-park">Sunridge Park</option><option value="charlo">Charlo</option>
+          <option value="other">Somewhere else (tell us below)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="area_other">Other area <span class="muted small">(only if not listed)</span></label>
+        <input type="text" id="area_other" name="area_other" maxlength="80" data-label="Other area" autocomplete="address-level3">
+      </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="start_date">Start date <span class="req">*</span></label>
+            <input type="date" id="start_date" name="start_date" required data-label="Start">
+          </div>
+          <div class="field">
+            <label for="end_date">End date <span class="req">*</span></label>
+            <input type="date" id="end_date" name="end_date" required data-label="End">
+          </div>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Your pets</legend>
+        <div class="field">
+          <span class="label">What pets do you have? <span class="req">*</span></span>
+          <div class="options cols-2" data-required-group="pet_types" data-required-message="Choose at least one type of pet."><label class="option compact"><input type="checkbox" name="pet_types" value="dog" data-type="array" data-label="Pets"> Dogs</label><label class="option compact"><input type="checkbox" name="pet_types" value="cat" data-type="array" data-label="Pets"> Cats</label><label class="option compact"><input type="checkbox" name="pet_types" value="bird" data-type="array" data-label="Pets"> Birds</label><label class="option compact"><input type="checkbox" name="pet_types" value="small_pet" data-type="array" data-label="Pets"> Rabbits & small pets</label><label class="option compact"><input type="checkbox" name="pet_types" value="fish" data-type="array" data-label="Pets"> Fish</label><label class="option compact"><input type="checkbox" name="pet_types" value="other" data-type="array" data-label="Pets"> Other</label></div>
+        </div>
+        <div class="field">
+          <label for="pet_count">How many pets in total? <span class="req">*</span></label>
+          <input type="number" id="pet_count" name="pet_count" min="1" max="20" required data-type="int" inputmode="numeric" style="max-width:140px" data-label="Number of pets">
+        </div>
+        <div class="field">
+          <label for="pet_details">Tell us about them</label>
+          <span class="hint">Names, breeds, ages, feeding, meds, anything a sitter should know.</span>
+          <textarea id="pet_details" name="pet_details" maxlength="2000" data-label="About the pets" placeholder="e.g. Bella, 4-year-old Labrador, friendly, eats twice a day. Milo, 10-year-old cat, needs a thyroid pill at night."></textarea>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Your details</legend>
+        <div class="field">
+          <label for="full_name">Full name <span class="req">*</span></label>
+          <input type="text" id="full_name" name="full_name" required maxlength="120" autocomplete="name" data-label="Name">
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="phone">Cellphone <span class="req">*</span></label>
+            <input type="tel" id="phone" name="phone" required maxlength="20" autocomplete="tel" inputmode="tel" placeholder="e.g. 082 123 4567" pattern="[0-9+ ()-]{9,20}" data-label="Cell">
+          </div>
+          <div class="field">
+            <label for="email">Email <span class="req">*</span></label>
+            <input type="email" id="email" name="email" required maxlength="160" autocomplete="email" data-label="Email">
+          </div>
+        </div>
+        <label class="consent"><input type="checkbox" name="whatsapp_ok" data-type="bool" checked data-label="WhatsApp OK"> <span>You can contact me on WhatsApp</span></label>
+      </fieldset>
+      <fieldset>
+        <legend>Anything else?</legend>
+        <div class="field">
+          <label for="notes">Notes</label>
+          <textarea id="notes" name="notes" maxlength="2000" data-label="Notes" placeholder="Visit times, garden, plants, post, special requests…"></textarea>
+        </div>
+        <div class="field">
+          <label for="how_heard">How did you hear about us?</label>
+          <select id="how_heard" name="how_heard" data-label="Heard via">
+            <option value="">Choose one</option>
+            <option>Facebook</option><option>Instagram</option><option>TikTok</option><option>Google</option><option>A friend or family member</option><option>Other</option>
+          </select>
+        </div>
+      </fieldset>
+      <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <label class="consent"><input type="checkbox" name="popia_consent" data-type="bool" required> <span>I agree that Fur Kids Home Sitters may use these details to arrange my pet sitting and contact me about this request, as explained in the <a href="/privacy.html" target="_blank">privacy notice</a>. <span class="req">*</span></span></label>
+      <button class="btn btn-primary btn-block" type="submit">Send my request</button>
+      <p class="small muted" style="margin-top:10px">Please don't share keys, alarm or gate codes here. You'll give those to your sitter in person.</p>
+      <div class="form-status" tabindex="-1"></div>
+    </form>
+    <div class="form-card form-success" id="book-done" hidden>
+      <div class="icon-badge "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <h2>Thank you! Your request is in.</h2>
+      <p>We'll match you with a sitter near you and get back to you, usually within one working day.</p>
+      <p class="muted">In a hurry? <a data-wa="Hi! I've just sent a booking request on the website." href="/contact.html">Message us</a>.</p>
+      <a class="btn btn-outline" href="/">Back to home</a>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <img class="footer-logo" src="/img/fur-kids-logo-white.svg" alt="Fur Kids Home Sitters" width="565" height="200" loading="lazy">
+        <p>Trusted, vetted pet sitters in Gqeberha. Your fur kids stay happy at home while you're away.</p>
+      </div>
+      <div>
+        <h4>Get started</h4>
+        <ul>
+          <li><a href="/book.html">Book a sitter</a></li>
+          <li><a href="/become-a-sitter.html">Become a sitter</a></li>
+          <li><a href="/services.html">Services &amp; prices</a></li>
+          <li><a href="/how-it-works.html">How it works</a></li>
+          <li><a href="/about.html">Trust &amp; vetting</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Areas we cover</h4>
+        <ul><li>Walmer</li><li>Summerstrand</li><li>Mill Park</li><li>Lovemore Heights</li><li>Sunridge Park</li><li>Charlo</li></ul>
+      </div>
+      <div>
+        <h4>Talk to us</h4>
+        <ul>
+          <li><a data-email="email" href="mailto:hello@furkidshome.co.za">hello@furkidshome.co.za</a></li>
+          <li>WhatsApp: <span data-wa-number>Coming soon</span></li>
+          <li><a data-social="facebook" href="https://www.facebook.com/" rel="noopener">Facebook</a></li>
+          <li><a data-social="instagram" href="https://www.instagram.com/furkidshomesitters/" rel="noopener">Instagram</a></li>
+          <li><a href="/contact.html">Contact page</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; <span id="year">2026</span> Fur Kids Home Sitters. Gqeberha, Nelson Mandela Bay.</span>
+      <span><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy</a></span>
+    </div>
+  </div>
+</footer>
+<a class="wa-float" data-wa="Hi Fur Kids Home Sitters! I have a question." href="/contact.html" aria-label="Chat to us on WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg></a>
+<script src="/js/settings.js" defer></script>
+<script src="/js/config.js" defer></script>
+<script src="/js/forms.js" defer></script>
+<script src="/js/site.js" defer></script>
+</body>
+</html>

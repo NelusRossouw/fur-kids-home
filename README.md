@@ -1,1 +1,98 @@
-# Fur Kids Home Sitters
+# Fur Kids Home Sitters website
+
+The website for **Fur Kids Home Sitters**, trusted pet sitters in Gqeberha.
+Live address (once the domain is active): https://furkidshome.co.za
+
+It's a plain static site: HTML, CSS and a little JavaScript. There's nothing to install
+and no framework to update, so it's cheap and simple to host.
+
+## What's in here
+
+```
+public/                 The website itself (this is what gets hosted)
+  index.html            Home
+  how-it-works.html     How it works, plus FAQ
+  services.html         Services and guide prices
+  book.html             Book a sitter (request form)
+  become-a-sitter.html  Sitter application form
+  about.html            Trust and vetting, about us
+  contact.html          Contact details and message form
+  terms.html            Terms (placeholder, needs an attorney's review)
+  privacy.html          POPIA privacy notice (placeholder, needs review)
+  404.html              Page not found
+  css/styles.css        All styles and brand colours
+  js/settings.js        WhatsApp number, emails, social links  <- edit this
+  js/site.js            Menu, WhatsApp/email links
+  js/forms.js           Sends the forms to Supabase
+  js/config.example.js  Example of the generated Supabase config
+  img/                  Logos and the social sharing image
+  _headers              Security headers (Cloudflare Pages / Netlify)
+scripts/build-config.mjs  Writes js/config.js from the host's environment variables
+supabase/schema.sql       Database tables and security rules
+```
+
+## Everyday changes
+
+- **WhatsApp number:** open `public/js/settings.js` and set `whatsappNumber`, digits only in
+  international format, e.g. `"27821234567"`. Until it's set, every WhatsApp button falls back
+  to email and the floating WhatsApp button is hidden.
+- **Facebook link:** set `facebookUrl` in the same file.
+- **Prices, text, suburbs:** edit the HTML pages directly. Suburbs also live in the
+  `suburbs` table in Supabase, so add new ones in both places.
+
+## Hosting (free): Cloudflare Pages
+
+Recommended because it's free with no bandwidth limit, has servers in Johannesburg and
+Cape Town, and redeploys automatically every time a change is merged on GitHub.
+
+1. Sign up at https://dash.cloudflare.com (free plan).
+2. **Workers & Pages > Create > Pages > Connect to Git**, and pick `fur-kids-home`.
+3. Build settings:
+   - Framework preset: **None**
+   - Build command: `node scripts/build-config.mjs`
+   - Build output directory: `public`
+4. Under **Environment variables**, add (once Supabase exists, see below):
+   - `SUPABASE_URL` = your project URL, e.g. `https://abcd1234.supabase.co`
+   - `SUPABASE_ANON_KEY` = the **publishable / anon** key (never the `service_role` or secret key)
+5. Deploy. You get a free `*.pages.dev` address to check before the domain is live.
+6. **Custom domains > Set up a domain**, enter `furkidshome.co.za` and follow the steps.
+   At Vox, either move the domain's nameservers to Cloudflare (easiest), or add the
+   CNAME record Cloudflare shows you. Keep the Vox MX records so email keeps working.
+
+Netlify or Vercel work too, with the same build command and `public` as the output folder.
+
+## Supabase (form data)
+
+The forms write straight into Supabase. Until it's set up, the forms still work: they
+open a ready-filled WhatsApp message or email instead, so no request is lost.
+
+1. Create a free project at https://supabase.com. Pick the region closest to South Africa (Cape Town if it is offered, otherwise London or Frankfurt).
+2. Open **SQL Editor > New query**, paste all of `supabase/schema.sql`, and click **Run**.
+3. In **Project Settings > API**, copy the project URL and the publishable (anon) key into the
+   hosting environment variables above, then redeploy.
+4. New requests appear in **Table Editor** under `booking_requests`, `sitter_applications`
+   and `contact_messages`. Use the `status` and `admin_notes` columns to track each one.
+
+### What the security rules do
+
+- Row Level Security is on for every table.
+- The website (anon key) can only **add** rows to the three form tables, and only the
+  columns a visitor fills in. It can't read anything back, so nobody can download your
+  customer list with the key that's in the browser.
+- The step 2 tables (profiles, owners, sitters, pets, bookings, visits, reviews, payouts,
+  sitter documents) are only for logged-in users later: owners see only their own pets and
+  bookings, sitters see only bookings assigned to them, and only admins see sitter documents
+  and can change prices, statuses and vetting.
+- Never store keys, alarm codes or gate codes in the database.
+- The free tier has no automatic backups: export the tables weekly.
+
+## Keys and secrets
+
+`public/js/config.js` is created at deploy time and is ignored by git. Never commit it,
+and never put the `service_role` / secret key anywhere in this project.
+
+## Previewing on your PC
+
+From this folder run `npx serve public` (or `python -m http.server -d public`) and open the
+address it prints. To test the forms against Supabase locally, copy
+`public/js/config.example.js` to `public/js/config.js` and fill it in.
