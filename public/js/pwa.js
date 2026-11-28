@@ -74,6 +74,14 @@
   var scripts = Array.prototype.filter.call(document.scripts, function (s) {
     return s.src && new URL(s.src).origin === location.origin && !/config\.js$/.test(s.src);
   }).map(function (s) { return s.src.split("#")[0]; });
+  // Also the page itself and its own stylesheets, so a change to the layout or
+  // wording is noticed too, not only a change to the code.
+  if (scripts.length) {
+    scripts.push(location.origin + location.pathname);
+    Array.prototype.forEach.call(document.querySelectorAll('link[rel="stylesheet"]'), function (l) {
+      if (l.href && new URL(l.href).origin === location.origin) scripts.push(l.href.split("#")[0]);
+    });
+  }
   var baseline = null, lastCheck = 0, updBar = null;
   function fingerprint() {
     return Promise.all(scripts.map(function (u) {
