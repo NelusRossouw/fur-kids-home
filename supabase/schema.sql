@@ -23,7 +23,7 @@
 -- Helpers
 -- ---------------------------------------------------------------------
 create or replace function public.set_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
   new.updated_at = now();
   return new;
@@ -183,9 +183,15 @@ create table public.profiles (
   updated_at        timestamptz not null default now()
 );
 
+-- Policy helpers live in a "private" schema that the website API doesn't
+-- expose, so nobody can call them directly over the internet.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
 -- True when the logged-in user is an admin. SECURITY DEFINER so policies
 -- can call it without tripping over profiles' own RLS.
-create or replace function public.is_admin()
+create or replace function private.is_admin()
 returns boolean language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'admin'
@@ -352,14 +358,24 @@ create index on public.booking_pets (pet_id);
 create index on public.visits (booking_id);
 create index on public.reviews (reviewee_id);
 create index on public.payouts (sitter_id);
+create index on public.booking_requests (matched_sitter_application_id);
+create index on public.booking_requests (service_code);
+create index on public.booking_requests (suburb_slug);
+create index on public.bookings (request_id);
+create index on public.bookings (service_type_id);
+create index on public.bookings (suburb_id);
+create index on public.reviews (reviewer_id);
+create index on public.sitter_applications (home_suburb_slug);
+create index on public.sitter_documents (verified_by);
+create index on public.sitters (application_id);
 
 -- Ownership helpers (SECURITY DEFINER avoids RLS recursion between tables)
-create or replace function public.my_owner_id()
+create or replace function private.my_owner_id()
 returns uuid language sql stable security definer set search_path = '' as $$
   select o.id from public.owners o where o.profile_id = (select auth.uid());
 $$;
 
-create or replace function public.my_sitter_id()
+create or replace function private.my_sitter_id()
 returns uuid language sql stable security definer set search_path = '' as $$
   select s.id from public.sitters s where s.profile_id = (select auth.uid());
 $$;
@@ -402,14 +418,18 @@ grant select on public.suburbs, public.service_types to anon, authenticated;
 grant insert, update, delete on public.suburbs, public.service_types to authenticated;
 
 create policy "Anyone can read active suburbs" on public.suburbs
-  for select to anon, authenticated using (active or (select public.is_admin()));
+  for select to anon using (active);
+create policy "Logged-in users read suburbs" on public.suburbs
+  for select to authenticated using (active or (select private.is_admin()));
 create policy "Admins manage suburbs" on public.suburbs
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 create policy "Anyone can read active services" on public.service_types
-  for select to anon, authenticated using (active or (select public.is_admin()));
+  for select to anon using (active);
+create policy "Logged-in users read services" on public.service_types
+  for select to authenticated using (active or (select private.is_admin()));
 create policy "Admins manage services" on public.service_types
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- ---------- Intake tables: website can INSERT only, into visitor columns ----------
 grant insert (service_code, suburb_slug, area_other, start_date, end_date, pet_types, pet_count,
@@ -435,11 +455,11 @@ create policy "Website can submit contact messages" on public.contact_messages
 -- dashboard Table Editor, which bypasses RLS as the database owner.
 grant select, update, delete on public.booking_requests, public.sitter_applications, public.contact_messages to authenticated;
 create policy "Admins manage booking requests" on public.booking_requests
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 create policy "Admins manage sitter applications" on public.sitter_applications
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 create policy "Admins manage contact messages" on public.contact_messages
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- ---------- Step 2 tables: logged-in users only (never anon) ----------
 grant select, insert, update, delete on
@@ -451,11 +471,11 @@ grant select, insert, update, delete on
 -- Guard columns that only admins may change. Logged-in users who are not
 -- admins get an error if they try; the dashboard (database owner) is not affected.
 create or replace function public.guard_admin_columns()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = '' as $$
 declare
   b public.bookings;
 begin
-  if current_user <> 'authenticated' or public.is_admin() then
+  if current_user <> 'authenticated' or private.is_admin() then
     return new;
   end if;
   if tg_table_name = 'profiles' then
@@ -488,98 +508,98 @@ create trigger guard_admin_columns before update on public.bookings
 
 -- profiles
 create policy "Read own profile" on public.profiles
-  for select to authenticated using (id = (select auth.uid()) or (select public.is_admin()));
+  for select to authenticated using (id = (select auth.uid()) or (select private.is_admin()));
 create policy "Create own profile as owner or sitter" on public.profiles
   for insert to authenticated with check (id = (select auth.uid()) and role in ('owner', 'sitter'));
 create policy "Update own profile" on public.profiles
   for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
 create policy "Admins manage profiles" on public.profiles
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- owners: only the owner and admins (address stays private)
 create policy "Owner manages own record" on public.owners
   for all to authenticated using (profile_id = (select auth.uid())) with check (profile_id = (select auth.uid()));
 create policy "Admins manage owners" on public.owners
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- sitters: owners can browse approved sitters; sitters see and edit their own
 -- record, but only admins can change status or vetting dates (see the guard trigger).
 create policy "Logged-in users see approved sitters" on public.sitters
-  for select to authenticated using (status = 'approved' or profile_id = (select auth.uid()) or (select public.is_admin()));
+  for select to authenticated using (status = 'approved' or profile_id = (select auth.uid()) or (select private.is_admin()));
 create policy "Sitter creates own record" on public.sitters
   for insert to authenticated with check (profile_id = (select auth.uid()) and status = 'applied'
                                           and id_checked_at is null and criminal_check_at is null);
 create policy "Sitter updates own record" on public.sitters
   for update to authenticated using (profile_id = (select auth.uid())) with check (profile_id = (select auth.uid()));
 create policy "Admins manage sitters" on public.sitters
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- sitter_suburbs / sitter_services: public to logged-in users, managed by the sitter
 create policy "Logged-in users see sitter suburbs" on public.sitter_suburbs
   for select to authenticated using (true);
 create policy "Sitter manages own suburbs" on public.sitter_suburbs
-  for all to authenticated using (sitter_id = (select public.my_sitter_id()) or (select public.is_admin()))
-  with check (sitter_id = (select public.my_sitter_id()) or (select public.is_admin()));
+  for all to authenticated using (sitter_id = (select private.my_sitter_id()) or (select private.is_admin()))
+  with check (sitter_id = (select private.my_sitter_id()) or (select private.is_admin()));
 create policy "Logged-in users see sitter services" on public.sitter_services
   for select to authenticated using (true);
 create policy "Sitter manages own services" on public.sitter_services
-  for all to authenticated using (sitter_id = (select public.my_sitter_id()) or (select public.is_admin()))
-  with check (sitter_id = (select public.my_sitter_id()) or (select public.is_admin()));
+  for all to authenticated using (sitter_id = (select private.my_sitter_id()) or (select private.is_admin()))
+  with check (sitter_id = (select private.my_sitter_id()) or (select private.is_admin()));
 
 -- sitter_documents: admins only
 create policy "Admins only: sitter documents" on public.sitter_documents
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- pets: owner manages; assigned sitter can read pets on their bookings
 create policy "Owner manages own pets" on public.pets
-  for all to authenticated using (owner_id = (select public.my_owner_id()))
-  with check (owner_id = (select public.my_owner_id()));
+  for all to authenticated using (owner_id = (select private.my_owner_id()))
+  with check (owner_id = (select private.my_owner_id()));
 create policy "Assigned sitter reads booked pets" on public.pets
   for select to authenticated using (exists (
     select 1 from public.booking_pets bp join public.bookings b on b.id = bp.booking_id
-    where bp.pet_id = pets.id and b.sitter_id = (select public.my_sitter_id())
+    where bp.pet_id = pets.id and b.sitter_id = (select private.my_sitter_id())
       and b.status in ('confirmed', 'paid', 'in_progress', 'completed')));
 create policy "Admins manage pets" on public.pets
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- bookings: owners see their own and can request; sitters see assigned ones.
 -- Prices, matching and payment fields are changed by admins only (guard trigger).
 create policy "Owner reads own bookings" on public.bookings
-  for select to authenticated using (owner_id = (select public.my_owner_id()));
+  for select to authenticated using (owner_id = (select private.my_owner_id()));
 create policy "Owner requests a booking" on public.bookings
-  for insert to authenticated with check (owner_id = (select public.my_owner_id()) and status = 'requested'
+  for insert to authenticated with check (owner_id = (select private.my_owner_id()) and status = 'requested'
                                           and sitter_id is null and total_price is null and paid_at is null);
 create policy "Owner edits notes on own booking" on public.bookings
-  for update to authenticated using (owner_id = (select public.my_owner_id()))
-  with check (owner_id = (select public.my_owner_id()));
+  for update to authenticated using (owner_id = (select private.my_owner_id()))
+  with check (owner_id = (select private.my_owner_id()));
 create policy "Sitter reads assigned bookings" on public.bookings
-  for select to authenticated using (sitter_id = (select public.my_sitter_id()));
+  for select to authenticated using (sitter_id = (select private.my_sitter_id()));
 create policy "Admins manage bookings" on public.bookings
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- booking_pets
 create policy "Owner manages pets on own bookings" on public.booking_pets
   for all to authenticated
-  using (exists (select 1 from public.bookings b where b.id = booking_id and b.owner_id = (select public.my_owner_id())))
-  with check (exists (select 1 from public.bookings b where b.id = booking_id and b.owner_id = (select public.my_owner_id()))
-              and exists (select 1 from public.pets p where p.id = pet_id and p.owner_id = (select public.my_owner_id())));
+  using (exists (select 1 from public.bookings b where b.id = booking_id and b.owner_id = (select private.my_owner_id())))
+  with check (exists (select 1 from public.bookings b where b.id = booking_id and b.owner_id = (select private.my_owner_id()))
+              and exists (select 1 from public.pets p where p.id = pet_id and p.owner_id = (select private.my_owner_id())));
 create policy "Sitter reads pets on assigned bookings" on public.booking_pets
   for select to authenticated
-  using (exists (select 1 from public.bookings b where b.id = booking_id and b.sitter_id = (select public.my_sitter_id())));
+  using (exists (select 1 from public.bookings b where b.id = booking_id and b.sitter_id = (select private.my_sitter_id())));
 create policy "Admins manage booking pets" on public.booking_pets
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- visits: assigned sitter records them; owner reads them
 create policy "Sitter manages visits on assigned bookings" on public.visits
   for all to authenticated
-  using (exists (select 1 from public.bookings b where b.id = booking_id and b.sitter_id = (select public.my_sitter_id())))
-  with check (exists (select 1 from public.bookings b where b.id = booking_id and b.sitter_id = (select public.my_sitter_id())
+  using (exists (select 1 from public.bookings b where b.id = booking_id and b.sitter_id = (select private.my_sitter_id())))
+  with check (exists (select 1 from public.bookings b where b.id = booking_id and b.sitter_id = (select private.my_sitter_id())
                       and b.status in ('paid', 'in_progress')));
 create policy "Owner reads visits on own bookings" on public.visits
   for select to authenticated
-  using (exists (select 1 from public.bookings b where b.id = booking_id and b.owner_id = (select public.my_owner_id())));
+  using (exists (select 1 from public.bookings b where b.id = booking_id and b.owner_id = (select private.my_owner_id())));
 create policy "Admins manage visits" on public.visits
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- reviews: one per side per completed booking; reviews are visible to logged-in users
 create policy "Logged-in users read reviews" on public.reviews
@@ -595,22 +615,30 @@ create policy "Booking party reviews the other side" on public.reviews
         and ((o.profile_id = reviewer_id and s.profile_id = reviewee_id)
           or (s.profile_id = reviewer_id and o.profile_id = reviewee_id))));
 create policy "Admins manage reviews" on public.reviews
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- payouts: sitters see their own; admins manage
 create policy "Sitter reads own payouts" on public.payouts
-  for select to authenticated using (sitter_id = (select public.my_sitter_id()));
+  for select to authenticated using (sitter_id = (select private.my_sitter_id()));
 create policy "Admins manage payouts" on public.payouts
-  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+  for all to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- Helper functions are for policies, not for calling over the API.
-revoke execute on function public.is_admin(), public.my_owner_id(), public.my_sitter_id() from anon;
+revoke execute on function private.is_admin(), private.my_owner_id(), private.my_sitter_id() from public, anon;
+grant execute on function private.is_admin(), private.my_owner_id(), private.my_sitter_id() to authenticated;
+revoke execute on function public.set_updated_at(), public.guard_admin_columns() from public, anon, authenticated;
 
 -- =====================================================================
--- After running this file
+-- STORAGE: private buckets for sitter documents and visit photos
 -- =====================================================================
--- 1. Storage: create PRIVATE buckets "sitter-documents" and
---    "visit-photos" (Storage > New bucket > leave "Public" OFF).
--- 2. Never store alarm codes or gate codes. Owners give them to the
---    sitter directly once a booking is confirmed.
--- 3. Free tier has no automatic backups: export the tables weekly.
+-- No storage policies yet, so only the dashboard (and the step 2 app's
+-- server code) can open these files. Never make them public (POPIA).
+insert into storage.buckets (id, name, public) values
+  ('sitter-documents', 'sitter-documents', false),
+  ('visit-photos', 'visit-photos', false)
+on conflict (id) do nothing;
+
+-- Reminders:
+-- * Never store alarm codes or gate codes. Owners give them to the sitter
+--   directly once a booking is confirmed.
+-- * The free tier has no automatic backups: export the tables weekly.
