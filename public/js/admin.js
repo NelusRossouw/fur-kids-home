@@ -430,7 +430,7 @@
       t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab));
     });
     // The list tools (filters, search, export) don't apply to the Rates screen.
-    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun";
+    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun" || tab === "stats";
     renderChips(); renderList();
   }
 
@@ -462,6 +462,7 @@
     var list = $("list"); list.textContent = "";
     if (state.tab === "rates") { list.appendChild(ratesView()); return; }
     if (state.tab === "payrun") { list.appendChild(payRunView()); return; }
+    if (state.tab === "stats") { list.appendChild(statsView()); return; }
     var rows = currentRows();
     if (!rows.length) { list.appendChild(h("p", { class: "empty", text: "Nothing here yet." })); return; }
     rows.forEach(function (r) {
@@ -1184,6 +1185,139 @@
         payReference(s), a && a.verified_at ? "Yes" : "No", list.length]);
     });
     downloadCsv(rows, "fur-kids-pay-run-" + today() + ".csv");
+  }
+
+  // ---------------------------------------------------------------- statistics
+  // Worked out in the browser from the data already loaded; nothing extra is stored.
+  var statsRange = "12";
+  function monthKey(d) { return String(d || "").slice(0, 7); }
+  function monthLabel(k) { var p = k.split("-"); return new Date(+p[0], +p[1] - 1, 1).toLocaleDateString("en-ZA", { month: "short", year: "2-digit" }); }
+  function isSold(b) { return b.status === "paid" || b.status === "completed"; }
+  function soldMonth(b) { return monthKey(b.paid_at || b.start_date); }
+  function statsView() {
+    var wrap = h("div", { class: "rates stats" });
+    var months = [], now = new Date();
+    var n = statsRange === "all" ? 0 : Number(statsRange);
+    var first = state.bookings.reduce(function (m, b) {
+      [monthKey(b.created_at), isSold(b) ? soldMonth(b) : ""].forEach(function (k) { if (k && (!m || k < m)) m = k; });
+      return m;
+    }, "") || monthKey(now.toISOString());
+    for (var i = 0; ; i++) {
+      var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      var k = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+      if (n ? i >= n : k < first) break;
+      months.unshift(k);
+      if (i > 120) break;
+    }
+    var from = months[0];
+    var inRange = function (k) { return k && k >= from; };
+    var reqs = state.bookings.filter(function (b) { return b.status !== "spam" && inRange(monthKey(b.created_at)); });
+    var sold = state.bookings.filter(function (b) { return isSold(b) && inRange(soldMonth(b)); });
+    var revenue = sold.reduce(function (t, b) { return t + Number(b.quoted_amount || 0); }, 0);
+    var payouts = sold.reduce(function (t, b) { return t + Number(b.sitter_payout || 0); }, 0);
+    // Commission only where both the price and the payout are filled in.
+    var priced = sold.filter(function (b) { return b.quoted_amount != null && b.sitter_payout != null; });
+    var commission = priced.reduce(function (t, b) { return t + Number(b.quoted_amount) - Number(b.sitter_payout); }, 0);
+    var pricedRev = priced.reduce(function (t, b) { return t + Number(b.quoted_amount); }, 0);
+    var paidReqs = reqs.filter(isSold).length;
+    var custIds = {}; sold.forEach(function (b) { if (b.customer_id) custIds[b.customer_id] = (custIds[b.customer_id] || 0) + 1; });
+    var custN = Object.keys(custIds).length, repeatN = Object.keys(custIds).filter(function (k) { return customerBookings({ id: k }).filter(isSold).length > 1; }).length;
+    var pct = function (a, b) { return b ? Math.round(a / b * 100) + "%" : "–"; };
+
+    var range = h("div", { class: "chips" }, [["3", "3 months"], ["6", "6 months"], ["12", "12 months"], ["all", "All time"]].map(function (r) {
+      return h("button", { class: "chip", type: "button", "aria-pressed": String(statsRange === r[0]), onclick: function () { statsRange = r[0]; renderList(); } }, r[1]);
+    }));
+    wrap.appendChild(h("div", { class: "edit-box" }, h("h2", { class: "rates-h", text: "Statistics" }), range,
+      h("p", { class: "muted small", text: "Revenue is the price quoted on bookings the owner has paid, counted in the month they paid (or the start date if no payment date was recorded). Commission is the price minus the sitter payout, on bookings where both are filled in." })));
+
+    var tiles = [
+      ["Booking requests", String(reqs.length), "excluding spam"],
+      ["Paid bookings", String(sold.length), pct(paidReqs, reqs.length) + " of requests became paid"],
+      ["Revenue", rand(revenue), sold.length ? "average " + rand(Math.round(revenue / sold.length)) + " a booking" : ""],
+      ["Your commission", rand(commission), pricedRev ? pct(commission, pricedRev) + " of those bookings' price" : ""],
+      ["Paid to sitters", rand(payouts), ""],
+      ["Customers who paid", String(custN), custN ? repeatN + " booked more than once (" + pct(repeatN, custN) + ")" : ""]
+    ];
+    wrap.appendChild(h("div", { class: "tiles stat-tiles" }, tiles.map(function (t) {
+      return h("div", { class: "tile" }, h("span", { class: "num", text: t[1] }), h("span", { class: "lbl", text: t[0] }), t[2] ? h("span", { class: "sub muted-sub", text: t[2] }) : null);
+    })));
+
+    // Month by month: one bar chart (revenue) plus the full table.
+    var rows = months.map(function (k) {
+      var rq = reqs.filter(function (b) { return monthKey(b.created_at) === k; }).length;
+      var sd = sold.filter(function (b) { return soldMonth(b) === k; });
+      var rev = sd.reduce(function (t, b) { return t + Number(b.quoted_amount || 0); }, 0);
+      var po = sd.reduce(function (t, b) { return t + Number(b.sitter_payout || 0); }, 0);
+      var com = sd.filter(function (b) { return b.quoted_amount != null && b.sitter_payout != null; })
+        .reduce(function (t, b) { return t + Number(b.quoted_amount) - Number(b.sitter_payout); }, 0);
+      return { k: k, req: rq, paid: sd.length, rev: rev, com: com, po: po };
+    });
+    var max = rows.reduce(function (m, r) { return Math.max(m, r.rev); }, 0);
+    var chart = h("div", { class: "bar-chart", role: "img", "aria-label": "Revenue per month. The table below has the numbers." });
+    rows.forEach(function (r) {
+      var col = h("div", { class: "bar-col", tabindex: "0" });
+      var bar = h("div", { class: "bar" }); bar.style.height = (max ? Math.max(r.rev ? 2 : 0, r.rev / max * 100) : 0) + "%";
+      var tip = h("div", { class: "bar-tip" }, h("strong", { text: monthLabel(r.k) }), h("br"), "Revenue " + rand(r.rev), h("br"), r.paid + " paid · " + r.req + " requests");
+      col.appendChild(h("div", { class: "bar-area" }, bar));
+      col.appendChild(h("span", { class: "bar-label", text: monthLabel(r.k) }));
+      col.appendChild(tip);
+      chart.appendChild(col);
+    });
+    var tableRows = rows.slice().reverse();
+    wrap.appendChild(h("div", { class: "edit-box" }, h("h2", { class: "rates-h", text: "Revenue per month" }),
+      max ? chart : h("p", { class: "muted", text: "No paid bookings in this period yet." }),
+      h("div", { class: "table-scroll" }, h("table", { class: "dist-table num-table" },
+        h("thead", null, h("tr", null, ["Month", "Requests", "Paid", "Revenue", "Commission", "Paid to sitters"].map(function (t) { return h("th", { text: t }); }))),
+        h("tbody", null, tableRows.map(function (r) {
+          return h("tr", null, h("td", { text: monthLabel(r.k) }), h("td", { text: String(r.req) }), h("td", { text: String(r.paid) }),
+            h("td", { text: rand(r.rev) }), h("td", { text: rand(r.com) }), h("td", { text: rand(r.po) }));
+        }))))));
+
+    // Funnel: where requests in this period are now.
+    var order = [["new", "New"], ["contacted", "Contacted"], ["matched", "Sitter matched"], ["quoted", "Quoted"], ["paid", "Paid"], ["completed", "Completed"], ["cancelled", "Cancelled"]];
+    var spam = state.bookings.filter(function (b) { return b.status === "spam" && inRange(monthKey(b.created_at)); }).length;
+    wrap.appendChild(h("div", { class: "edit-box" }, h("h2", { class: "rates-h", text: "Where requests are now" }),
+      h("div", { class: "table-scroll" }, h("table", { class: "dist-table num-table" },
+        h("thead", null, h("tr", null, h("th", { text: "Status" }), h("th", { text: "Requests" }), h("th", { text: "Share" }))),
+        h("tbody", null, order.map(function (o) {
+          var c = reqs.filter(function (b) { return b.status === o[0]; }).length;
+          return h("tr", null, h("td", { text: o[1] }), h("td", { text: String(c) }), h("td", { text: pct(c, reqs.length) }));
+        })))),
+      h("p", { class: "muted small", text: "Paid or completed: " + pct(paidReqs, reqs.length) + " of requests. " + (spam ? spam + " spam requests are left out." : "") })));
+
+    function groupTable(title, keyFn, labelFn) {
+      var g = {};
+      reqs.forEach(function (b) { var k = keyFn(b) || "other"; (g[k] = g[k] || { req: 0, paid: 0, rev: 0 }).req++; });
+      sold.forEach(function (b) { var k = keyFn(b) || "other"; g[k] = g[k] || { req: 0, paid: 0, rev: 0 }; g[k].paid++; g[k].rev += Number(b.quoted_amount || 0); });
+      var keys = Object.keys(g).sort(function (a, b) { return g[b].rev - g[a].rev || g[b].req - g[a].req; });
+      return h("div", { class: "edit-box" }, h("h2", { class: "rates-h", text: title }),
+        keys.length ? h("div", { class: "table-scroll" }, h("table", { class: "dist-table num-table" },
+          h("thead", null, h("tr", null, ["", "Requests", "Paid", "Conversion", "Revenue"].map(function (t) { return h("th", { text: t }); }))),
+          h("tbody", null, keys.map(function (k) {
+            var v = g[k];
+            return h("tr", null, h("td", { text: labelFn(k) }), h("td", { text: String(v.req) }), h("td", { text: String(v.paid) }),
+              h("td", { text: pct(v.paid, v.req) }), h("td", { text: rand(v.rev) }));
+          })))) : h("p", { class: "muted", text: "Nothing in this period yet." }));
+    }
+    wrap.appendChild(groupTable("By service", function (b) { return b.service_code; }, serviceName));
+    wrap.appendChild(groupTable("By suburb", function (b) { return b.suburb_slug || "other"; }, function (k) { return k === "other" ? "Other areas" : suburbName(k); }));
+
+    // Sitter activity in the period.
+    var sitterRows = state.sitters.filter(function (s) { return s.status === "approved" || sold.some(function (b) { return b.matched_sitter_application_id === s.id; }); }).map(function (s) {
+      var mine = sold.filter(function (b) { return b.matched_sitter_application_id === s.id; });
+      var ci = state.checkins.filter(function (c) { return c.sitter_application_id === s.id && inRange(monthKey(c.created_at)); }).length;
+      var rv = state.reviews.filter(function (r) { return r.sitter_application_id === s.id && r.status === "approved"; });
+      return { s: s, n: mine.length, po: mine.reduce(function (t, b) { return t + Number(b.sitter_payout || 0); }, 0), ci: ci,
+        rv: rv.length ? (rv.reduce(function (t, r) { return t + r.rating; }, 0) / rv.length).toFixed(1) + " (" + rv.length + ")" : "" };
+    }).sort(function (a, b) { return b.n - a.n || b.po - a.po; });
+    wrap.appendChild(h("div", { class: "edit-box" }, h("h2", { class: "rates-h", text: "Sitter activity" }),
+      sitterRows.length ? h("div", { class: "table-scroll" }, h("table", { class: "dist-table num-table" },
+        h("thead", null, h("tr", null, ["Sitter", "Paid bookings", "Payouts", "Check-ins", "Rating"].map(function (t) { return h("th", { text: t }); }))),
+        h("tbody", null, sitterRows.map(function (r) {
+          return h("tr", null, h("td", { text: r.s.full_name }), h("td", { text: String(r.n) }), h("td", { text: rand(r.po) }),
+            h("td", { text: String(r.ci) }), h("td", { text: r.rv }));
+        })))) : h("p", { class: "muted", text: "No approved sitters yet." })));
+    return wrap;
   }
 
   // ---------------------------------------------------------------- rates

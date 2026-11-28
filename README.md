@@ -219,6 +219,19 @@ New reviews wait on the **Reviews** tab (marked "To approve"). Approve one to sh
 
 Setup: run `supabase/migrations/20261128h_reviews.sql` once (after the customers file).
 
+## Statistics
+
+The **Statistics** tab in the dashboard shows, for the last 3, 6 or 12 months or all time:
+- booking requests, paid bookings and conversion
+- revenue, your commission and what was paid to sitters
+- repeat customers
+- revenue month by month, as a chart and a table
+- where requests are now (new, quoted, paid and so on)
+- results by service and by suburb
+- each sitter's paid bookings, payouts, check-ins and rating
+
+It's worked out from the data already in the dashboard, so it needs no setup. Revenue counts the quoted price of paid bookings, in the month the owner paid.
+
 ## Backups
 
 A nightly GitHub Action backs up the whole database and every stored photo, encrypted with your own passphrase. It needs four GitHub secrets to start working. See [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md) for setup, how to open a backup, and how to restore.

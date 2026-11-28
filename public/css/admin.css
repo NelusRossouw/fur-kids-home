@@ -189,3 +189,21 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .payrun .table-scroll { margin-bottom: 14px; }
 .stars-text { color: var(--orange); letter-spacing: 1px; }
 .review-quote { margin: 10px 0 14px; padding: 12px 16px; background: var(--sand); border-left: 4px solid var(--orange); border-radius: 8px; white-space: pre-wrap; }
+
+/* ---------- Statistics ---------- */
+.stats .chips { margin: 4px 0 10px; }
+.stat-tiles { margin: 0 0 4px; }
+@media (min-width: 820px) { .stat-tiles { grid-template-columns: repeat(3, 1fr); } }
+.stat-tiles .tile { cursor: default; }
+.stat-tiles .tile:hover { outline: none; }
+.stat-tiles .muted-sub { color: var(--muted); font-weight: 600; }
+.bar-chart { display: flex; align-items: stretch; gap: 2px; height: 220px; padding: 8px 0 0; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.bar-col { position: relative; flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; outline: none; }
+.bar-area { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+.bar { width: min(70%, 36px); background: var(--blue); border-radius: 4px 4px 0 0; }
+.bar-col:hover .bar, .bar-col:focus .bar { background: var(--blue-dark); }
+.bar-label { font-size: .75rem; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; padding-top: 4px; }
+.bar-tip { display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff;
+  font-size: .85rem; padding: 6px 10px; border-radius: 8px; white-space: nowrap; z-index: 2; pointer-events: none; }
+.bar-col:hover .bar-tip, .bar-col:focus .bar-tip { display: block; }
+.num-table td:not(:first-child), .num-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
