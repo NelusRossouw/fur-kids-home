@@ -29,10 +29,11 @@
   var state = {
     session: null,
     tab: "bookings",
-    filter: { bookings: "open", sitters: "open", messages: "open", customers: "all" },
+    filter: { bookings: "open", sitters: "open", messages: "open", customers: "all", reviews: "pending" },
     search: "",
     bookings: [], sitters: [], messages: [], checkins: [], customers: [],
     customersReady: false,                     // false until the customers SQL has been run
+    reviews: [], reviewsReady: false,          // owner reviews (false until the reviews SQL has been run)
     suburbs: {}, services: {},
     serviceRows: [], extras: [], rates: null,  // Rates tab (null until the rates SQL has been run)
     banks: null                                // sitter bank details by sitter id (null until that SQL has been run)
@@ -239,13 +240,15 @@
       api("rate_settings?select=*&id=eq.1").catch(function () { return []; }),
       api("price_extras?select=*&order=sort_order,id").catch(function () { return []; }),
       api("sitter_bank_accounts?select=*").catch(function () { return null; }),
-      api("customers?select=*&order=created_at.desc&limit=5000").catch(function () { return null; })
+      api("customers?select=*&order=created_at.desc&limit=5000").catch(function () { return null; }),
+      api("owner_reviews?select=*&order=created_at.desc&limit=2000").catch(function () { return null; })
     ]).then(function (r) {
       state.suburbs = {}; r[0].forEach(function (s) { state.suburbs[s.slug] = s.name; });
       state.services = {}; r[1].forEach(function (s) { state.services[s.code] = s.name; });
       state.serviceRows = r[1]; state.rates = (r[6] && r[6][0]) || null; state.extras = r[7] || [];
       state.banks = r[8] ? {} : null; (r[8] || []).forEach(function (a) { state.banks[a.sitter_application_id] = a; });
       state.customersReady = !!r[9]; state.customers = r[9] || [];
+      state.reviewsReady = !!r[10]; state.reviews = r[10] || [];
       state.bookings = r[2]; state.sitters = r[3]; state.messages = r[4]; state.checkins = r[5] || [];
       status("");
       render();
@@ -376,6 +379,12 @@
       ["open", "Not handled", function (m) { return !m.handled; }],
       ["all", "All", function () { return true; }]
     ],
+    reviews: [
+      ["pending", "To approve", function (r) { return r.status === "pending"; }],
+      ["approved", "On the website", function (r) { return r.status === "approved"; }],
+      ["hidden", "Hidden", function (r) { return r.status === "hidden"; }],
+      ["all", "All", function () { return true; }]
+    ],
     customers: [
       ["all", "All", function () { return true; }],
       ["repeat", "Booked more than once", function (c) { return customerBookings(c).length > 1; }],
@@ -408,6 +417,8 @@
   function renderCounts() {
     if ($("count-customers")) $("count-customers").textContent = state.customers.length;
     if ($("tab-customers")) $("tab-customers").hidden = !state.customersReady;
+    if ($("count-reviews")) $("count-reviews").textContent = state.reviews.filter(function (r) { return r.status === "pending"; }).length;
+    if ($("tab-reviews")) $("tab-reviews").hidden = !state.reviewsReady;
     $("count-bookings").textContent = state.bookings.filter(isOpenBooking).length;
     $("count-sitters").textContent = state.sitters.filter(FILTERS.sitters[0][2]).length;
     $("count-messages").textContent = state.messages.filter(function (m) { return !m.handled; }).length;
@@ -479,6 +490,15 @@
             " · Covers ", (r.suburbs_covered || []).map(function (s) { return state.suburbs[s] || s; }).join(", "),
             " · ", (r.services_offered || []).map(serviceName).join(", "),
             " · Applied " + fmtDate(r.created_at)));
+      } else if (state.tab === "reviews") {
+        var rb = state.bookings.filter(function (x) { return x.id === r.booking_request_id; })[0] || {};
+        var rs = r.sitter_application_id && sitterById(r.sitter_application_id);
+        btn = h("button", { class: "row", type: "button" },
+          h("span", { class: "title" }, starText(r.rating), " " + r.display_name),
+          h("span", { class: "badge " + ({ pending: "s-new", approved: "s-paid", hidden: "s-cancelled" }[r.status] || ""), text: { pending: "To approve", approved: "On website", hidden: "Hidden" }[r.status] }),
+          h("span", { class: "meta" }, (r.comment ? "\u201C" + String(r.comment).slice(0, 140) + (String(r.comment).length > 140 ? "..." : "") + "\u201D · " : "No comment · ") +
+            (rs ? "Sitter: " + rs.full_name + " · " : "") + (rb.full_name ? rb.full_name + " · " : "") + fmtDateTime(r.created_at) +
+            (r.publish_consent ? "" : " · Owner did NOT agree to it being shown")));
       } else if (state.tab === "customers") {
         var cb = customerBookings(r), spent = customerSpent(cb), last = cb[0];
         btn = h("button", { class: "row", type: "button" },
@@ -566,6 +586,7 @@
     if (tab === "bookings") body.appendChild(bookingDetail(r));
     else if (tab === "sitters") body.appendChild(sitterDetail(r));
     else if (tab === "customers") body.appendChild(customerDetail(r));
+    else if (tab === "reviews") body.appendChild(reviewDetail(r));
     else body.appendChild(messageDetail(r));
     if (savedMsg) {
       var m = body.querySelector(".save-msg"); if (m) { m.className = "save-msg ok"; m.textContent = savedMsg; }
@@ -574,13 +595,20 @@
     if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
   }
 
-  // After a completed sit: a ready-written WhatsApp asking the owner for a Google review.
+  // After a completed sit: a ready-written WhatsApp or email asking the owner for a review.
+  // With the reviews SQL in place it's their private link to rate the sitting on our
+  // own site (then optionally Google); otherwise the Google review page.
   function reviewAsk(b) {
-    var link = S.googleReviewUrl || (location.origin + "/review.html");
+    var own = state.reviewsReady && b.review_token;
+    var done = own && state.reviews.some(function (r) { return r.booking_request_id === b.id; });
+    if (done) return h("p", { class: "small" }, h("span", { class: "badge s-paid", text: "Reviewed" }), " This owner has left a review. See the Reviews tab.");
+    var link = own ? location.origin + "/leave-a-review.html?t=" + b.review_token : (S.googleReviewUrl || (location.origin + "/review.html"));
+    var ask = own ? "If you have a minute, please rate your sitting here. It helps other pet owners and your sitter: "
+      : "If you have a minute, a short Google review would help us a lot: ";
     var wa = b.whatsapp_ok !== false && waLink(b.phone, "Hi " + firstName(b.full_name) + ", thank you for choosing Fur Kids Home Sitters! " +
-      "We hope your fur kids enjoyed their time with us. If you have a minute, a short Google review would help us a lot: " + link);
+      "We hope your fur kids enjoyed their time with us. " + ask + link);
     var mail = "mailto:" + b.email + "?subject=" + encodeURIComponent("How did we do?") + "&body=" + encodeURIComponent(
-      "Hi " + firstName(b.full_name) + ",\n\nThank you for choosing Fur Kids Home Sitters! If you have a minute, a short Google review would help us a lot:\n" + link + "\n\nThank you,\nFur Kids Home Sitters");
+      "Hi " + firstName(b.full_name) + ",\n\nThank you for choosing Fur Kids Home Sitters! " + ask + "\n" + link + "\n\nThank you,\nFur Kids Home Sitters");
     return h("div", { class: "contact-row" },
       wa ? h("a", { class: "btn-small btn-solid", href: wa, target: "_blank", rel: "noopener" }, "Ask for a review on WhatsApp") : null,
       h("a", { class: "btn-small btn-ghost-dark", href: mail }, "Ask for a review by email"));
@@ -979,6 +1007,44 @@
     return wrap;
   }
 
+  // ---------------------------------------------------------------- reviews
+  function starText(n) { return h("span", { class: "stars-text", "aria-label": n + " out of 5 stars", text: "★★★★★".slice(0, n) + "☆☆☆☆☆".slice(0, 5 - n) }); }
+  function reviewDetail(r) {
+    var b = state.bookings.filter(function (x) { return x.id === r.booking_request_id; })[0];
+    var s = r.sitter_application_id && sitterById(r.sitter_application_id);
+    var c = r.customer_id && customerById(r.customer_id);
+    var wrap = h("div", null,
+      h("h2", { id: "detail-title" }, starText(r.rating), " " + r.display_name),
+      h("p", { class: "muted", text: "Received " + fmtDateTime(r.created_at) + (r.approved_at && r.status === "approved" ? " · On the website since " + fmtDate(r.approved_at) : "") }),
+      r.comment ? h("blockquote", { class: "review-quote", text: r.comment }) : h("p", { class: "muted", text: "No written comment, only a star rating." }),
+      facts([["Sitter", s ? s.full_name : ""], ["Booking", b ? serviceName(b.service_code) + ", " + fmtDate(b.start_date) + " to " + fmtDate(b.end_date) : ""],
+        ["Customer", c ? c.full_name : (b ? b.full_name : "")],
+        ["May show on website", r.publish_consent ? "Yes, the owner agreed" : "No. Keep it private and use it as feedback."]]),
+      h("div", { class: "contact-row" },
+        b ? h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { openDetail("bookings", b.id); } }, "Open booking") : null,
+        c ? h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { openDetail("customers", c.id); } }, "Open customer") : null));
+    var st = select([["pending", "To approve"], ["approved", "Approved: show on the website"], ["hidden", "Hidden"]], r.status);
+    if (!r.publish_consent) st.querySelector('option[value="approved"]').disabled = true;
+    var name = h("input", { type: "text", maxlength: "60", value: r.display_name });
+    var notes = h("textarea", { maxlength: "2000" }); notes.value = r.admin_notes || "";
+    var row = saveRow();
+    var form = h("form", { class: "edit-box" },
+      h("div", { class: "field-row" }, field("Status", st), field("Name shown", name, "Shorten it if the owner gave their full name.")),
+      field("Your notes", notes, "Private. For example what you did about a low rating."),
+      row.el);
+    wireSave(form, row, "owner_reviews", r.id, function () {
+      var n = name.value.trim();
+      if (!n) throw new Error("The name shown can't be empty");
+      var out = { status: st.value, display_name: n, admin_notes: notes.value.trim() || null };
+      if (st.value === "approved" && r.status !== "approved") out.approved_at = new Date().toISOString();
+      return out;
+    }, "reviews");
+    wrap.appendChild(h("h3", { text: "Manage" }));
+    wrap.appendChild(form);
+    wrap.appendChild(h("p", { class: "muted small", text: "Only approved reviews show on the home page and on the sitter's card. Don't edit what owners wrote: hide a review instead if it can't be shown." }));
+    return wrap;
+  }
+
   // ---------------------------------------------------------------- bank details
   var ACC_TYPES = { cheque: "Cheque or current", savings: "Savings", transmission: "Transmission" };
   function bankFacts(a) {
@@ -1319,7 +1385,7 @@
     var tab = state.tab, rows = state[tab];
     if (!rows || !rows.length) { status("Nothing to export yet.", "info"); return; }
     var cols = Object.keys(rows[0]);
-    var name = { bookings: "booking-requests", sitters: "sitter-applications", messages: "contact-messages", customers: "customers" }[tab];
+    var name = { bookings: "booking-requests", sitters: "sitter-applications", messages: "contact-messages", customers: "customers", reviews: "owner-reviews" }[tab];
     downloadCsv([cols].concat(rows.map(function (r) { return cols.map(function (c) { return r[c]; }); })), "fur-kids-" + name + "-" + today() + ".csv");
   }
 

@@ -211,6 +211,14 @@ If someone books with a new email and a new phone number, they become a new cust
 
 Setup: run `supabase/migrations/20261128g_customers.sql` once in the Supabase SQL Editor. It also links all existing bookings.
 
+## Owner reviews on the website
+
+Separate from Google reviews. After a sitting is marked **completed**, open the booking in the dashboard and press **Ask for a review on WhatsApp** (or by email). The owner gets a private link to `/leave-a-review.html`, where they give 1 to 5 stars, a comment and the name to show, and choose whether it may be shown on the website. One review per booking.
+
+New reviews wait on the **Reviews** tab (marked "To approve"). Approve one to show it on the home page ("What pet owners say") and as a star rating on the sitter's card on the Our sitters page. A review the owner didn't agree to share can't be approved, so keep it as private feedback. You can shorten the name shown, but don't edit what owners wrote: hide a review instead. If the Google review link is set in `settings.js`, owners who give 4 or 5 stars are also invited to copy their review to Google.
+
+Setup: run `supabase/migrations/20261128h_reviews.sql` once (after the customers file).
+
 ## Backups
 
 A nightly GitHub Action backs up the whole database and every stored photo, encrypted with your own passphrase. It needs four GitHub secrets to start working. See [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md) for setup, how to open a backup, and how to restore.

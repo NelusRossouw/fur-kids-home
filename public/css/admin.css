@@ -187,3 +187,5 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .payrun .facts { margin-bottom: 10px; }
 .pay-total { font: 600 1.4rem var(--font-head); color: var(--ember); }
 .payrun .table-scroll { margin-bottom: 14px; }
+.stars-text { color: var(--orange); letter-spacing: 1px; }
+.review-quote { margin: 10px 0 14px; padding: 12px 16px; background: var(--sand); border-left: 4px solid var(--orange); border-radius: 8px; white-space: pre-wrap; }

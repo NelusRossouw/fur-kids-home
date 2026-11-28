@@ -58,6 +58,12 @@
     var who = el("div");
     who.appendChild(el("h3", null, s.public_name));
     if (s.home_suburb_slug) who.appendChild(el("p", "muted small", "Lives in " + (AREAS[s.home_suburb_slug] || s.home_suburb_slug)));
+    if (s.review_count) {
+      var rt = el("p", "small sitter-rating");
+      rt.appendChild(el("span", "star-line", "★"));
+      rt.appendChild(document.createTextNode(" " + Number(s.rating_avg).toFixed(1) + " from " + s.review_count + (s.review_count === 1 ? " review" : " reviews")));
+      who.appendChild(rt);
+    }
     top.appendChild(who);
     c.appendChild(top);
     if (s.blurb) c.appendChild(el("p", "sitter-blurb", s.blurb));
