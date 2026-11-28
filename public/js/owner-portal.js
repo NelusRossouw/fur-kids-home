@@ -11,9 +11,14 @@
    are only included once a booking is paid (confirmed). Everything from the
    database is shown with textContent, never as HTML.
 
-   Invite and password-reset links can land here (the home page forwards
-   them). If the login turns out to be a sitter's, it is handed on to the
-   sitter portal. */
+   Two ways in:
+   - a private owner link from WhatsApp (/my/#k=<32 hex>): the key is swapped
+     for its link login through owner_link_login(), and the page signs in
+     with it. No email or password for the owner. The admin can extend,
+     replace or turn off the link.
+   - an email invite and password. Invite and password-reset links can land
+     here (the home page forwards them). If the login turns out to be a
+     sitter's, it is handed on to the sitter portal. */
 (function () {
   "use strict";
 
@@ -208,6 +213,13 @@
       a.addEventListener("click", function (e) { e.preventDefault(); show("view-login"); });
     });
 
+    var key = (location.hash.match(/(?:^#|&)k=([0-9a-fA-F]{32})(?:&|$)/) || [])[1];
+    if (key) {
+      history.replaceState(null, "", location.pathname + location.search); // keep the key out of the address bar
+      watch();
+      signInWithKey(key.toLowerCase());
+      return;
+    }
     var link = fromHash();
     if (link && link.error) {
       show("view-login");
@@ -270,6 +282,32 @@
       .then(function () { busy(btn, false); });
   }
 
+  // Private owner link: swap the key for its login, then sign in with it.
+  function signInWithKey(key) {
+    show("view-login");
+    setStatus("login-status", "Opening your bookings...", "info");
+    fetch(URL_ + "/rest/v1/rpc/owner_link_login", {
+      method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_key: key })
+    }).catch(function () { throw new Error(OFFLINE); }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = t ? JSON.parse(t) : null;
+        if (!r.ok) throw new Error((j && j.message) || "That link didn't work. Please ask us for a new one.");
+        return j;
+      });
+    }).then(function (email) {
+      return token("password", { email: email, password: key });
+    }).then(function (s) {
+      s.link = true;
+      save(s);
+      setStatus("login-status", "");
+      afterLogin();
+    }).catch(function (err) {
+      if (err.message === OFFLINE) window.addEventListener("online", function () { signInWithKey(key); }, { once: true });
+      setStatus("login-status", err.message === "Invalid login credentials"
+        ? "This link no longer works. Please ask us for your latest link." : err.message, "error");
+    });
+  }
+
   // A sitter who landed here (for example from an invite link) goes to the sitter portal.
   function handOverToSitter() {
     return rpc("claim_sitter_profile").then(function (rows) {
@@ -283,12 +321,14 @@
 
   function afterLogin() {
     fresh().then(function (s) {
-      $("who").textContent = (s.user && s.user.email) || "";
+      var mail = (s.user && s.user.email) || "";
+      $("who").textContent = /@links\.furkidshome\.co\.za$/.test(mail) ? "" : mail;
       $("signout").classList.remove("hidden");
       $("reload").classList.remove("hidden");
       return rpc("claim_customer_profile");
     }).then(function (rows) {
       if (!rows || !rows.length) {
+        if (session && session.link) { notLinkedLink(); return; }
         return handOverToSitter().then(function (moved) { if (!moved) show("view-notlinked"); });
       }
       var me = rows[0];
@@ -303,6 +343,17 @@
       show("view-app");
       setStatus("app-status", err.message, "error");
     });
+  }
+
+  // A link login whose link was turned off or ran out.
+  function notLinkedLink() {
+    var v = $("view-notlinked");
+    v.textContent = "";
+    v.appendChild(h("h1", { text: "This link has ended" }));
+    v.appendChild(h("p", { text: "Your private link has expired or was replaced with a new one. Please ask us for your latest link, or sign in with your email if you have a password." }));
+    v.appendChild(h("p", null, h("a", { class: "btn btn-outline", href: "/contact.html" }, "Contact us"), " ",
+      h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: signOut }, "Sign in with email")));
+    show("view-notlinked");
   }
 
   // ---------------------------------------------------------------- staying up to date
