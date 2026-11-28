@@ -1,0 +1,465 @@
+/* Fur Kids Home Sitters - sitter portal (/sitter/).
+
+   Approved sitters sign in (Supabase Auth, invite only) to see the bookings
+   assigned to them and check in at each visit with the time, their phone's
+   location (if they allow it), a photo and a note.
+
+   Sitters have no direct table access. The database functions
+   claim_sitter_profile(), my_sittings() and sitter_check_in() check who is
+   asking, and only show the address, owner contact, pets and vet once a
+   booking is confirmed (paid). Everything from the database is shown with
+   textContent, never as HTML. */
+(function () {
+  "use strict";
+
+  var C = window.FKH_CONFIG || {};
+  var URL_ = (C.supabaseUrl || "").replace(/\/+$/, "");
+  var KEY = C.supabaseAnonKey || "";
+  var SESSION_KEY = "fkh-sitter-session";
+  var SERVICES = { house_sit: "House sitting", drop_in_twice_daily: "Twice-daily visits", drop_in_once: "Single visit" };
+  var AREAS = { "walmer": "Walmer", "summerstrand": "Summerstrand", "mill-park": "Mill Park",
+    "lovemore-heights": "Lovemore Heights", "sunridge-park": "Sunridge Park", "charlo": "Charlo" };
+  var PET_TYPE = { dog: "Dog", cat: "Cat", bird: "Bird", small_pet: "Small pet", fish: "Fish", other: "Other" };
+  var VIEWS = ["view-noconfig", "view-login", "view-forgot", "view-setpw", "view-notlinked", "view-app"];
+
+  var session = null;
+  var sittings = [];
+  var flash = {}; // booking id -> message shown after the list reloads
+
+  // ---------------------------------------------------------------- helpers
+  function $(id) { return document.getElementById(id); }
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v == null || v === false) return;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (k.slice(0, 2) === "on") el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    });
+    for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  }
+  function add(el, c) {
+    if (c == null || c === false) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { add(el, x); }); return; }
+    el.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+  }
+  function show(id) { VIEWS.forEach(function (v) { $(v).classList.toggle("hidden", v !== id); }); }
+  function setStatus(id, msg, kind) {
+    var el = $(id);
+    el.className = "form-status" + (msg ? " show " + (kind || "info") : "");
+    el.textContent = msg || "";
+  }
+  function fmtDate(d) {
+    var dt = new Date(String(d).length === 10 ? d + "T12:00:00" : d);
+    return isNaN(dt) ? d : dt.toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short" });
+  }
+  function fmtTime(d) {
+    var dt = new Date(d);
+    return dt.toLocaleString("en-ZA", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function addDays(s, n) {
+    var d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function waNumber(phone) {
+    var d = String(phone || "").replace(/\D/g, "");
+    if (d.indexOf("00") === 0) d = d.slice(2);
+    if (d.charAt(0) === "0") d = "27" + d.slice(1);
+    return d.length >= 10 ? d : "";
+  }
+  function maps(q) { return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q); }
+  function rand(n) { return n == null ? "" : "R" + Number(n).toLocaleString("en-ZA", { maximumFractionDigits: 2 }); }
+
+  // ---------------------------------------------------------------- auth
+  function save(s) {
+    session = s;
+    try { if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s)); else localStorage.removeItem(SESSION_KEY); } catch (e) { /* private mode */ }
+  }
+  function load() { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch (e) { return null; } }
+  function authFetch(path, body, method, token) {
+    var headers = { apikey: KEY, "Content-Type": "application/json" };
+    if (token) headers.Authorization = "Bearer " + token;
+    return fetch(URL_ + "/auth/v1/" + path, { method: method || "POST", headers: headers, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var j = t ? JSON.parse(t) : {};
+          if (!r.ok) throw new Error(j.error_description || j.msg || j.message || "Something went wrong");
+          return j;
+        });
+      });
+  }
+  function token(grant, body) {
+    return authFetch("token?grant_type=" + grant, body).then(function (j) {
+      j.expires_at = j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600);
+      return j;
+    });
+  }
+  function fresh() {
+    if (!session) return Promise.reject(new Error("Signed out"));
+    if (session.expires_at - 60 > Date.now() / 1000) return Promise.resolve(session);
+    return token("refresh_token", { refresh_token: session.refresh_token })
+      .then(function (s) { save(s); return s; }, function (e) { save(null); throw e; });
+  }
+  function signOut() {
+    var s = session;
+    save(null);
+    if (s) authFetch("logout", null, "POST", s.access_token).catch(function () {});
+    $("who").textContent = "";
+    $("signout").classList.add("hidden");
+    show("view-login");
+  }
+  function rpc(name, args) {
+    return fresh().then(function (s) {
+      return fetch(URL_ + "/rest/v1/rpc/" + name, {
+        method: "POST",
+        headers: { apikey: KEY, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" },
+        body: JSON.stringify(args || {})
+      });
+    }).then(function (r) {
+      if (r.status === 401) { signOut(); throw new Error("Please sign in again."); }
+      return r.text().then(function (t) {
+        var j = t ? JSON.parse(t) : null;
+        if (!r.ok) throw new Error((j && (j.message || j.hint)) || "Request failed (" + r.status + ")");
+        return j;
+      });
+    });
+  }
+
+  // Invite and password-reset links land here with the session in the URL hash.
+  function fromHash() {
+    if (!location.hash || location.hash.length < 2) return null;
+    var p = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, "", location.pathname + location.search);
+    if (p.get("error_description")) return { error: p.get("error_description").replace(/\+/g, " ") };
+    if (!p.get("access_token")) return null;
+    return {
+      session: {
+        access_token: p.get("access_token"), refresh_token: p.get("refresh_token"),
+        expires_at: Number(p.get("expires_at")) || Math.floor(Date.now() / 1000) + Number(p.get("expires_in") || 3600)
+      },
+      type: p.get("type")
+    };
+  }
+
+  // ---------------------------------------------------------------- start
+  function start() {
+    if (!URL_ || !KEY || URL_.indexOf("YOUR-") !== -1) { show("view-noconfig"); return; }
+    $("login-form").addEventListener("submit", onLogin);
+    $("forgot-form").addEventListener("submit", onForgot);
+    $("setpw-form").addEventListener("submit", onSetPassword);
+    $("signout").addEventListener("click", signOut);
+    $("show-forgot").addEventListener("click", function (e) {
+      e.preventDefault(); $("forgot-email").value = $("login-email").value; show("view-forgot");
+    });
+    document.querySelectorAll(".back-to-login").forEach(function (a) {
+      a.addEventListener("click", function (e) { e.preventDefault(); show("view-login"); });
+    });
+
+    var link = fromHash();
+    if (link && link.error) {
+      show("view-login");
+      setStatus("login-status", "That link didn't work (" + link.error + "). Links expire after a while: use \"Forgot your password?\" to get a new one.", "error");
+      return;
+    }
+    if (link && link.session) {
+      save(link.session);
+      authFetch("user", null, "GET", link.session.access_token).then(function (u) {
+        session.user = u; save(session);
+        if (link.type === "invite" || link.type === "recovery") show("view-setpw");
+        else afterLogin();
+      }).catch(function () { save(null); show("view-login"); });
+      return;
+    }
+    var s = load();
+    if (s && s.refresh_token) { session = s; afterLogin(); } else show("view-login");
+  }
+
+  function busy(btn, on, label) {
+    btn.disabled = on;
+    if (on) { btn.dataset.label = btn.textContent; btn.textContent = label; } else btn.textContent = btn.dataset.label || btn.textContent;
+  }
+
+  function onLogin(e) {
+    e.preventDefault();
+    var btn = e.target.querySelector("button");
+    setStatus("login-status", "");
+    busy(btn, true, "Signing in...");
+    token("password", { email: $("login-email").value.trim(), password: $("login-password").value })
+      .then(function (s) { save(s); $("login-password").value = ""; afterLogin(); })
+      .catch(function (err) { setStatus("login-status", err.message, "error"); })
+      .then(function () { busy(btn, false); });
+  }
+
+  function onForgot(e) {
+    e.preventDefault();
+    var btn = e.target.querySelector("button");
+    var email = $("forgot-email").value.trim();
+    if (!email) { setStatus("forgot-status", "Please enter your email.", "error"); return; }
+    busy(btn, true, "Sending...");
+    authFetch("recover?redirect_to=" + encodeURIComponent(location.origin + "/sitter/"), { email: email })
+      .then(function () { setStatus("forgot-status", "If that email belongs to a sitter account, a reset link is on its way. Check your inbox and spam folder.", "ok"); })
+      .catch(function (err) { setStatus("forgot-status", err.message, "error"); })
+      .then(function () { busy(btn, false); });
+  }
+
+  function onSetPassword(e) {
+    e.preventDefault();
+    var a = $("new-password").value, b = $("new-password2").value;
+    if (a.length < 8) { setStatus("setpw-status", "Please use at least 8 characters.", "error"); return; }
+    if (a !== b) { setStatus("setpw-status", "The two passwords don't match.", "error"); return; }
+    var btn = e.target.querySelector("button");
+    busy(btn, true, "Saving...");
+    fresh().then(function (s) { return authFetch("user", { password: a }, "PUT", s.access_token); })
+      .then(function () { $("new-password").value = ""; $("new-password2").value = ""; afterLogin(); })
+      .catch(function (err) { setStatus("setpw-status", err.message, "error"); })
+      .then(function () { busy(btn, false); });
+  }
+
+  function afterLogin() {
+    fresh().then(function (s) {
+      var who = (s.user && s.user.email) || "";
+      $("who").textContent = who;
+      $("signout").classList.remove("hidden");
+      return rpc("claim_sitter_profile");
+    }).then(function (rows) {
+      if (!rows || !rows.length) { show("view-notlinked"); return; }
+      var me = rows[0];
+      $("me-name").textContent = "Hello, " + String(me.full_name || "").split(" ")[0];
+      if (me.photo_path) loadPhoto("sitter-photos", me.photo_path, $("me-avatar"), me.full_name);
+      else $("me-avatar").textContent = String(me.full_name || "?").charAt(0).toUpperCase();
+      show("view-app");
+      return refresh();
+    }).catch(function (err) {
+      if (!session) { show("view-login"); setStatus("login-status", err.message, "error"); return; }
+      show("view-app");
+      setStatus("app-status", err.message, "error");
+    });
+  }
+
+  function refresh() {
+    setStatus("app-status", "Loading your sittings...", "info");
+    return rpc("my_sittings").then(function (rows) {
+      sittings = rows || [];
+      setStatus("app-status", "");
+      render();
+    }).catch(function (err) { setStatus("app-status", err.message, "error"); });
+  }
+
+  // ---------------------------------------------------------------- photos
+  var signed = {};
+  function signedUrl(bucket, path) {
+    var k = bucket + "/" + path;
+    if (!signed[k]) signed[k] = fresh().then(function (s) {
+      return fetch(URL_ + "/storage/v1/object/sign/" + bucket + "/" + path.split("/").map(encodeURIComponent).join("/"), {
+        method: "POST",
+        headers: { apikey: KEY, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" },
+        body: JSON.stringify({ expiresIn: 3600 })
+      });
+    }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      var u = j && (j.signedURL || j.signedUrl);
+      if (!u) { delete signed[k]; return null; }
+      return /^https?:/.test(u) ? u : URL_ + "/storage/v1" + u;
+    }).catch(function () { delete signed[k]; return null; });
+    return signed[k];
+  }
+  function loadPhoto(bucket, path, box, name) {
+    signedUrl(bucket, path).then(function (u) {
+      if (!u) { box.textContent = String(name || "?").charAt(0).toUpperCase(); return; }
+      box.textContent = "";
+      var img = h("img", { src: u, alt: name ? "Photo of " + name : "" });
+      img.addEventListener("click", function () { window.open(u, "_blank", "noopener"); });
+      box.appendChild(img);
+    });
+  }
+
+  // ---------------------------------------------------------------- render
+  function render() {
+    var today = todayStr();
+    var now = sittings.filter(function (b) { return b.end_date >= today && b.status !== "completed"; });
+    var past = sittings.filter(function (b) { return !(b.end_date >= today && b.status !== "completed"); }).reverse();
+    fill($("list-now"), now, "No upcoming sittings yet. We'll let you know as soon as you're matched with a booking.");
+    fill($("list-past"), past, "Nothing here yet.");
+  }
+  function fill(box, rows, empty) {
+    box.textContent = "";
+    if (!rows.length) { box.appendChild(h("p", { class: "empty", text: empty })); return; }
+    rows.forEach(function (b) { box.appendChild(card(b)); });
+  }
+
+  function statusBadge(b) {
+    if (b.status === "paid") return h("span", { class: "badge s-paid", text: "Confirmed" });
+    if (b.status === "completed") return h("span", { class: "badge s-completed", text: "Completed" });
+    return h("span", { class: "badge s-new", text: "Awaiting confirmation" });
+  }
+
+  function card(b) {
+    var where = b.suburb_slug ? (AREAS[b.suburb_slug] || b.suburb_slug) : (b.area_other || "");
+    var c = h("article", { class: "panel sitting" },
+      h("div", { class: "sitting-head" },
+        h("div", null,
+          h("h3", { text: (SERVICES[b.service_code] || b.service_code) + " in " + where }),
+          h("p", { class: "muted", text: fmtDate(b.start_date) + " to " + fmtDate(b.end_date) + (b.sitter_payout != null ? " · You earn " + rand(b.sitter_payout) : "") })),
+        statusBadge(b)));
+
+    if (!b.confirmed) {
+      c.appendChild(h("p", { class: "muted small", text: "The address, owner's details, pets and vet show here once the owner has paid and the booking is confirmed." }));
+      return c;
+    }
+
+    // Owner and address
+    var wa = b.whatsapp_ok !== false && waNumber(b.owner_phone);
+    c.appendChild(h("div", { class: "contact-row" },
+      b.owner_phone ? h("a", { class: "btn-small btn-ghost-dark", href: "tel:" + String(b.owner_phone).replace(/\s/g, "") }, "Call " + (b.owner_first_name || "owner")) : null,
+      wa ? h("a", { class: "btn-small btn-wa", href: "https://wa.me/" + wa, target: "_blank", rel: "noopener" }, "WhatsApp " + (b.owner_first_name || "owner")) : null,
+      b.street_address || b.address_lat != null ? h("a", { class: "btn-small btn-ghost-dark", target: "_blank", rel: "noopener",
+        href: b.address_lat != null ? maps(b.address_lat + "," + b.address_lon) : maps(b.street_address) }, "Directions") : null));
+    var facts = h("dl", { class: "facts" });
+    [["Owner", b.owner_first_name], ["Address", b.street_address], ["Care notes", b.pet_details], ["Other notes", b.notes]]
+      .forEach(function (p) { if (p[1]) { facts.appendChild(h("dt", { text: p[0] })); facts.appendChild(h("dd", { text: p[1] })); } });
+    c.appendChild(facts);
+
+    // Pets
+    var list = Array.isArray(b.pets) ? b.pets : [];
+    if (list.length) {
+      c.appendChild(h("h4", { text: "Pets" }));
+      c.appendChild(h("div", { class: "pet-rows" }, list.map(function (p) {
+        var thumb = h("span", { class: "thumb thumb-empty", text: String(p.name || "?").charAt(0).toUpperCase() });
+        if (p.photo_path) loadPhoto("pet-photos", p.photo_path, thumb, p.name);
+        return h("div", { class: "pet-row" }, thumb,
+          h("div", null, h("strong", { text: p.name || "Unnamed" }),
+            h("span", { class: "muted", text: " · " + [PET_TYPE[p.type] || p.type, p.age].filter(Boolean).join(" · ") })));
+      })));
+    }
+
+    // Vet
+    if (b.vet_name || b.vet_phone || b.vet_address) {
+      c.appendChild(h("h4", { text: "Vet, for emergencies" }));
+      c.appendChild(h("p", null, [b.vet_name, b.vet_address].filter(Boolean).join(", ")));
+      c.appendChild(h("div", { class: "contact-row" },
+        b.vet_phone ? h("a", { class: "btn-small btn-ghost-dark", href: "tel:" + String(b.vet_phone).replace(/\s/g, "") }, "Call the vet") : null,
+        b.vet_address || b.vet_name ? h("a", { class: "btn-small btn-ghost-dark", target: "_blank", rel: "noopener", href: maps([b.vet_name, b.vet_address].filter(Boolean).join(", ")) }, "Vet directions") : null));
+    }
+
+    // Check-in
+    var today = todayStr();
+    var open = b.status === "paid" && today >= addDays(b.start_date, -1) && today <= addDays(b.end_date, 1);
+    if (open) c.appendChild(checkInForm(b));
+    else if (b.status === "paid") c.appendChild(h("p", { class: "muted small", text: "Check-ins open on " + fmtDate(addDays(b.start_date, -1)) + "." }));
+
+    // Past check-ins
+    var cis = Array.isArray(b.checkins) ? b.checkins : [];
+    if (cis.length) {
+      c.appendChild(h("h4", { text: "Check-ins (" + cis.length + ")" }));
+      c.appendChild(h("div", { class: "checkin-list" }, cis.map(function (ci) {
+        var thumb = null;
+        if (ci.photo_path) { thumb = h("span", { class: "thumb" }); loadPhoto("visit-photos", ci.photo_path, thumb, "check-in"); }
+        return h("div", { class: "checkin" }, thumb,
+          h("div", null, h("strong", { text: fmtTime(ci.created_at) }),
+            ci.distance_m != null ? h("span", { class: "muted", text: " · " + distText(ci.distance_m) }) : h("span", { class: "muted", text: " · no location" }),
+            ci.note ? h("div", { text: ci.note }) : null));
+      })));
+    }
+    return c;
+  }
+
+  function distText(m) {
+    if (m <= 150) return "at the house";
+    return m < 1000 ? m + " m from the house" : (m / 1000).toFixed(1) + " km from the house";
+  }
+
+  function getLocation() {
+    return new Promise(function (resolve) {
+      if (!navigator.geolocation) { resolve(null); return; }
+      navigator.geolocation.getCurrentPosition(
+        function (p) { resolve({ lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0) }); },
+        function () { resolve(null); },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    });
+  }
+
+  function checkInForm(b) {
+    var note = h("textarea", { maxlength: "1000", placeholder: "How did it go? e.g. Fed Bella and Milo, 20 minute walk, water bowls topped up." });
+    // Two ways to add a photo: "Take photo" opens the phone camera straight away,
+    // "Choose from gallery" picks one already taken. Big photos are shrunk before upload.
+    var cam = h("input", { type: "file", accept: "image/*", capture: "environment", class: "visually-hidden", id: "ci-cam-" + b.id });
+    var gal = h("input", { type: "file", accept: "image/*", class: "visually-hidden", id: "ci-gal-" + b.id });
+    var pnote = h("span", { class: "hint pet-photo-note" });
+    var preview = h("img", { class: "pet-preview", alt: "", hidden: true });
+    var chosen = null;
+    var clear = h("button", { class: "btn-small btn-ghost-dark", type: "button", hidden: true }, "Remove photo");
+    function picked(input, other) {
+      other.value = "";
+      chosen = window.FKH_PHOTOS.check(input, pnote, preview) && input.files && input.files[0] ? input.files[0] : null;
+      clear.hidden = !chosen;
+    }
+    cam.addEventListener("change", function () { picked(cam, gal); });
+    gal.addEventListener("change", function () { picked(gal, cam); });
+    clear.addEventListener("click", function () {
+      cam.value = ""; gal.value = ""; chosen = null; preview.hidden = true; pnote.textContent = ""; clear.hidden = true;
+    });
+    var photoRow = h("div", { class: "photo-buttons" },
+      cam, h("label", { for: cam.id, class: "btn-small btn-solid" }, "Take photo"),
+      gal, h("label", { for: gal.id, class: "btn-small btn-ghost-dark" }, "Choose from gallery"),
+      clear);
+    var msg = h("p", { class: "save-msg" + (flash[b.id] ? " ok" : ""), role: "status", text: flash[b.id] || "" });
+    delete flash[b.id];
+    var btn = h("button", { class: "btn btn-primary btn-block", type: "submit" }, "Check in now");
+    var form = h("form", { class: "edit-box checkin-form" },
+      h("h4", { text: "Check in" }),
+      h("p", { class: "muted small", text: "Do this at every visit. We record the time and your location, and let the owner know." }),
+      h("div", { class: "field" }, h("span", { class: "field-label", text: "Photo (recommended)" }), photoRow, pnote, preview),
+      h("div", { class: "field" }, h("label", { text: "Note" }), note),
+      btn, msg);
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      btn.disabled = true; btn.textContent = "Getting your location..."; msg.className = "save-msg"; msg.textContent = "";
+      var loc;
+      getLocation().then(function (l) {
+        loc = l;
+        var f = chosen;
+        if (!f) return null;
+        btn.textContent = "Uploading photo...";
+        return fresh().then(function (s) {
+          return window.FKH_PHOTOS.upload({ url: URL_, headers: function () { return { apikey: KEY, Authorization: "Bearer " + s.access_token }; } },
+            "visit-photos", "checkins/" + b.id + "/" + Date.now(), f);
+        });
+      }).then(function (path) {
+        btn.textContent = "Checking in...";
+        return rpc("sitter_check_in", {
+          p_booking: b.id, p_lat: loc ? loc.lat : null, p_lon: loc ? loc.lon : null,
+          p_accuracy: loc ? loc.acc : null, p_note: note.value.trim() || null, p_photo_path: path || null
+        });
+      }).then(function (id) {
+        notify(id);
+        flash[b.id] = "Checked in at " + new Date().toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" }) +
+          (loc ? "." : " (without location: allow location next time so the owner can see you were there).");
+        return refresh();
+      }).catch(function (err) {
+        msg.className = "save-msg err"; msg.textContent = err.message;
+      }).then(function () { btn.disabled = false; btn.textContent = "Check in now"; });
+    });
+    return form;
+  }
+
+  // Ask the server to email the admin and owner. Does nothing until email is set up.
+  function notify(checkinId) {
+    if (!checkinId) return;
+    fresh().then(function (s) {
+      return fetch(URL_ + "/functions/v1/notify-checkin", {
+        method: "POST",
+        headers: { apikey: KEY, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" },
+        body: JSON.stringify({ checkin_id: checkinId })
+      });
+    }).catch(function () { /* email is optional */ });
+  }
+
+  start();
+})();

@@ -31,7 +31,7 @@
     tab: "bookings",
     filter: { bookings: "open", sitters: "open", messages: "open" },
     search: "",
-    bookings: [], sitters: [], messages: [],
+    bookings: [], sitters: [], messages: [], checkins: [],
     suburbs: {}, services: {}
   };
 
@@ -229,11 +229,13 @@
       api("service_types?select=code,name"),
       api("booking_requests?select=*&order=created_at.desc&limit=1000"),
       api("sitter_applications?select=*&order=created_at.desc&limit=1000"),
-      api("contact_messages?select=*&order=created_at.desc&limit=1000")
+      api("contact_messages?select=*&order=created_at.desc&limit=1000"),
+      // Check-ins come from the sitter portal; an empty list if that isn't set up yet.
+      api("checkins?select=*&order=created_at.desc&limit=2000").catch(function () { return []; })
     ]).then(function (r) {
       state.suburbs = {}; r[0].forEach(function (s) { state.suburbs[s.slug] = s.name; });
       state.services = {}; r[1].forEach(function (s) { state.services[s.code] = s.name; });
-      state.bookings = r[2]; state.sitters = r[3]; state.messages = r[4];
+      state.bookings = r[2]; state.sitters = r[3]; state.messages = r[4]; state.checkins = r[5] || [];
       status("");
       render();
     }).catch(function (err) { status(err.message, "error"); });
@@ -405,6 +407,7 @@
             " · ", r.pet_count + " " + (pets(r.pet_types) || "pets").toLowerCase(),
             sitter ? " · Sitter: " + sitter.full_name : "",
             r.quoted_amount != null ? " · " + rand(r.quoted_amount) : "",
+            checkinsFor(r.id).length ? " · " + checkinsFor(r.id).length + " check-ins, last " + fmtDateTime(checkinsFor(r.id)[0].created_at) : "",
             " · Received " + fmtDateTime(r.created_at)));
       } else if (state.tab === "sitters") {
         btn = h("button", { class: "row", type: "button" },
@@ -544,6 +547,24 @@
     return box;
   }
 
+  function checkinsFor(id) { return state.checkins.filter(function (c) { return c.booking_request_id === id; }); }
+  function checkinList(b) {
+    var list = checkinsFor(b.id);
+    if (!list.length) return b.status === "paid" || b.status === "completed"
+      ? [h("h3", { text: "Check-ins" }), h("p", { class: "muted", text: "No check-ins yet. The sitter checks in from the sitter portal at each visit." })] : null;
+    return [h("h3", { text: "Check-ins (" + list.length + ")" }), h("div", { class: "checkin-list" }, list.map(function (c) {
+      var where = c.distance_m == null ? (c.lat != null ? "location recorded" : "no location")
+        : c.distance_m <= 150 ? "at the house" : (c.distance_m < 1000 ? c.distance_m + " m" : (c.distance_m / 1000).toFixed(1) + " km") + " from the house";
+      return h("div", { class: "checkin" },
+        c.photo_path ? photo("visit-photos", c.photo_path, "Check-in photo") : null,
+        h("div", null,
+          h("strong", { text: fmtDateTime(c.created_at) }),
+          " ", h("span", { class: c.distance_m != null && c.distance_m > 500 ? "badge owed" : "muted", text: where }),
+          c.lat != null ? [" ", h("a", { href: "https://www.google.com/maps/search/?api=1&query=" + c.lat + "," + c.lon, target: "_blank", rel: "noopener" }, "map")] : null,
+          c.note ? h("div", { text: c.note }) : null));
+    }))];
+  }
+
   function bookingDetail(b) {
     var n = nights(b.start_date, b.end_date);
     var length = b.service_code === "house_sit" ? n + (n === 1 ? " night" : " nights") : (n + 1) + ((n + 1) === 1 ? " day" : " days");
@@ -572,7 +593,8 @@
       ]),
       Array.isArray(b.pets) && b.pets.length ? [h("h3", { text: "Pets" }), petList(b)] : null,
       b.vet_name || b.vet_phone || b.vet_address ? [h("h3", { text: "Vet for emergencies" }), facts([
-        ["Vet", b.vet_name], ["Phone", b.vet_phone], ["Address", b.vet_address]])] : null);
+        ["Vet", b.vet_name], ["Phone", b.vet_phone], ["Address", b.vet_address]])] : null,
+      checkinList(b));
 
     // Sitter choice: approved sitters who cover this suburb and service first.
     var approved = approvedSitters();
@@ -690,6 +712,9 @@
         ["Home address", s.street_address ? s.street_address + " (private)" : null],
         ["Will travel", s.travel_km ? "Up to " + s.travel_km + " km" : null],
         ["Website", s.website_consent ? "Agreed to be shown on the website" : "Has NOT agreed to be shown on the website"],
+        ["Sitter portal", s.user_id ? "Has a login" : (s.status === "approved"
+          ? "No login yet. Invite them: Supabase > Authentication > Users > Invite user, with " + s.email
+          : "Approve them first, then invite them to the portal")],
         ["Covers", (s.suburbs_covered || []).map(function (x) { return state.suburbs[x] || x; }).join(", ")],
         ["Services", (s.services_offered || []).map(serviceName).join(", ")],
         ["Pets", pets(s.pet_types)],
