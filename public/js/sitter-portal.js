@@ -24,9 +24,6 @@
 
   var session = null;
   var sittings = [];
-  var myName = "";
-  // Quick WhatsApp messages to owners (js/wa-templates.js, with the admin's wording if changed).
-  var quickMsgs = window.FKH_WA ? window.FKH_WA.merge([]).filter(function (t) { return t.audience === "from_sitter"; }) : [];
   var flash = {}; // booking id -> message shown after the list reloads
 
   // ---------------------------------------------------------------- helpers
@@ -309,8 +306,6 @@
     }).then(function (rows) {
       if (!rows || !rows.length) { show("view-notlinked"); return; }
       var me = rows[0];
-      myName = String(me.full_name || "").trim().split(/\s+/)[0];
-      loadQuickMsgs();
       $("me-name").textContent = "Hello, " + String(me.full_name || "").split(" ")[0];
       showAvatar(me);
       $("photo-change").onclick = function () { photoEditor(me); };
@@ -323,15 +318,6 @@
       show("view-app");
       setStatus("app-status", err.message, "error");
     });
-  }
-
-  function loadQuickMsgs() {
-    if (!window.FKH_WA) return;
-    rpc("my_message_templates").then(function (rows) {
-      quickMsgs = window.FKH_WA.merge((rows || []).map(function (r) { return Object.assign({ audience: "from_sitter" }, r); }))
-        .filter(function (t) { return t.audience === "from_sitter"; });
-      render();
-    }).catch(function () {}); // not set up yet: the built-in wording is used
   }
 
   function refresh() {
@@ -550,19 +536,6 @@
       wa ? h("a", { class: "btn-small btn-wa", href: "https://wa.me/" + wa, target: "_blank", rel: "noopener" }, "WhatsApp " + (b.owner_first_name || "owner")) : null,
       b.street_address || b.address_lat != null ? h("a", { class: "btn-small btn-ghost-dark", target: "_blank", rel: "noopener",
         href: b.address_lat != null ? maps(b.address_lat + "," + b.address_lon) : maps(b.street_address) }, "Directions") : null));
-    if (wa && window.FKH_WA && b.status !== "completed") {
-      var vars = { owner_name: b.owner_first_name, sitter_name: myName,
-        pet_names: window.FKH_WA.list((Array.isArray(b.pets) ? b.pets : []).map(function (p) { return p && p.name; })) || "your fur kids",
-        service: (SERVICES[b.service_code] || "").toLowerCase(), start_date: fmtDate(b.start_date), end_date: fmtDate(b.end_date) };
-      var btns = quickMsgs.filter(function (t) { return t.active !== false; }).map(function (t) {
-        var text = window.FKH_WA.render(t.body, vars);
-        return text ? h("a", { class: "btn-small btn-wa", href: "https://wa.me/" + wa + "?text=" + encodeURIComponent(text), target: "_blank", rel: "noopener" }, t.name) : null;
-      }).filter(Boolean);
-      if (btns.length) {
-        c.appendChild(h("p", { class: "small muted", text: "Quick WhatsApp message to " + (b.owner_first_name || "the owner") + ", for anything your check-in note doesn't cover (you can change it before sending):" }));
-        c.appendChild(h("div", { class: "quick-msgs" }, btns));
-      }
-    }
     var facts = h("dl", { class: "facts" });
     [["Owner", b.owner_first_name], ["Owner's rating from sitters", b.owner_rating != null ? Number(b.owner_rating).toFixed(1) + " out of 5 (" + b.owner_rating_count + " ratings)" : ""],
       ["Address", b.street_address], ["Care notes", b.pet_details], ["Other notes", b.notes]]
@@ -605,8 +578,8 @@
         var thumb = null;
         if (ci.photo_path) { thumb = h("span", { class: "thumb" }); loadPhoto("visit-photos", ci.photo_path, thumb, "check-in"); }
         return h("div", { class: "checkin" }, thumb,
-          h("div", null, h("strong", { text: fmtTime(ci.created_at) }),
-            ci.distance_m != null ? h("span", { class: "muted", text: " · " + distText(ci.distance_m) }) : h("span", { class: "muted", text: " · no location" }),
+          h("div", null, h("strong", { text: fmtTime(ci.created_at) }), " ", h("span", { class: "badge", text: KINDS[ci.kind] || KINDS.visit }),
+            ci.kind === "late" ? null : ci.distance_m != null ? h("span", { class: "muted", text: " · " + distText(ci.distance_m) }) : h("span", { class: "muted", text: " · no location" }),
             ci.note ? h("div", { text: ci.note }) : null));
       })));
     }
@@ -682,6 +655,11 @@
     });
   }
 
+  // The kinds of update a sitter can send. Owners and the admin see them in
+  // their portals; nothing goes out on WhatsApp.
+  var KINDS = { visit: "Visit update", arrived: "Arrived", done: "Visit done", late: "Running late" };
+  var KIND_CHOICES = { visit: "Visit update (check-in)", arrived: "I've arrived", done: "Visit done", late: "Running a bit late" };
+
   function checkInForm(b) {
     var note = h("textarea", { maxlength: "1000", placeholder: "How did it go? e.g. Fed Bella and Milo, 20 minute walk, water bowls topped up." });
     // Two ways to add a photo: "Take photo" opens the phone camera straight away,
@@ -708,10 +686,13 @@
       clear);
     var msg = h("p", { class: "save-msg" + (flash[b.id] ? " ok" : ""), role: "status", text: flash[b.id] || "" });
     delete flash[b.id];
-    var btn = h("button", { class: "btn btn-primary btn-block", type: "submit" }, "Check in now");
+    var btn = h("button", { class: "btn btn-primary btn-block", type: "submit" }, "Send update");
+    var kind = h("select", { id: "ci-kind-" + b.id },
+      Object.keys(KINDS).map(function (k) { return h("option", { value: k, text: KIND_CHOICES[k] }); }));
     var form = h("form", { class: "edit-box checkin-form" },
-      h("h4", { text: "Check in" }),
-      h("p", { class: "muted small", text: "Do this at every visit. We record the time and your location. The owner sees your check-in, note and photo in their Fur Kids login straight away, so there's no need to WhatsApp them after every visit." }),
+      h("h4", { text: "Update the owner" }),
+      h("p", { class: "muted small", text: "Send an update at every visit. We record the time and your location. The owner and Fur Kids see it, with your note and photo, in their portal straight away. No WhatsApp is sent, so there's no need to message the owner after every visit." }),
+      h("div", { class: "field" }, h("label", { for: kind.id, text: "What is this update?" }), kind),
       h("div", { class: "field" }, h("span", { class: "field-label", text: "Photo (recommended)" }), photoRow, pnote, preview),
       h("div", { class: "field" }, h("label", { text: "Note" }), note),
       btn, msg);
@@ -719,8 +700,9 @@
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       btn.disabled = true; btn.textContent = "Getting your location..."; msg.className = "save-msg"; msg.textContent = "";
-      var loc;
-      getLocation().then(function (l) {
+      var loc, k = kind.value;
+      // Running late: you're not at the house yet, so no location is taken.
+      (k === "late" ? Promise.resolve(null) : getLocation()).then(function (l) {
         loc = l;
         var f = chosen;
         if (!f) return null;
@@ -730,19 +712,19 @@
             "visit-photos", "checkins/" + b.id + "/" + Date.now(), f);
         });
       }).then(function (path) {
-        btn.textContent = "Checking in...";
+        btn.textContent = "Sending...";
         return rpc("sitter_check_in", {
           p_booking: b.id, p_lat: loc ? loc.lat : null, p_lon: loc ? loc.lon : null,
-          p_accuracy: loc ? loc.acc : null, p_note: note.value.trim() || null, p_photo_path: path || null
+          p_accuracy: loc ? loc.acc : null, p_note: note.value.trim() || null, p_photo_path: path || null, p_kind: k
         });
       }).then(function (id) {
         notify(id);
-        flash[b.id] = "Checked in at " + new Date().toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" }) +
-          (loc ? "." : " (without location: allow location next time so the owner can see you were there).");
+        flash[b.id] = KINDS[k] + " sent at " + new Date().toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" }) +
+          (loc || k === "late" ? ". The owner can see it in their portal." : " (without location: allow location next time so the owner can see you were there).");
         return refresh();
       }).catch(function (err) {
         msg.className = "save-msg err"; msg.textContent = err.message;
-      }).then(function () { btn.disabled = false; btn.textContent = "Check in now"; });
+      }).then(function () { btn.disabled = false; btn.textContent = "Send update"; });
     });
     return form;
   }

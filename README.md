@@ -159,8 +159,10 @@ hidden from search engines and never cached.
 
 Approved sitters sign in at `/sitter/` to see the bookings you've assigned them. The address,
 owner's number, pets (with photos), care notes and vet appear once the booking is **paid**. At
-each visit they tap **Check in**: the time, their phone's location (if they allow it), a photo
-and a note are saved, and show on the booking in your admin with how far from the house they were.
+each visit they send an update (Visit update, I've arrived, Visit done or Running a bit late): the
+kind, the time, their phone's location (if they allow it; not for running late), a photo and a note
+are saved, and show in the owner portal and on the booking in your admin with how far from the house
+they were. Nothing is sent on WhatsApp.
 
 **Changing the sitter's photo.** The photo from the application is the sitter's profile photo. Owners
 see it in the owner portal once a booking is paid, and on the Our sitters page if the sitter is shown
@@ -313,7 +315,7 @@ Ready-written WhatsApp messages, filled in from the booking. A button opens What
 - **In a booking:** a message to the owner (the dashboard picks one to suit the status, such as the quote with the payment link once it's quoted, or the review request once it's completed) and, once a sitter is chosen, a message to the sitter (asking if they're free, or confirming the booking).
 - **In the pay run:** "Tell <sitter> on WhatsApp" sends the payout amount and EFT reference.
 - **In a sitter's details:** the sitter portal invite, for approved sitters.
-- **In the sitter portal:** sitters get quick buttons for their confirmed bookings, such as "I've arrived" and "Visit done", to send to the owner.
+- **Not from sitters:** sitters don't WhatsApp owners about visits any more. In the sitter portal they choose the kind of update (Visit update, I've arrived, Visit done, Running a bit late) and it shows in the owner portal and on the booking in the admin (`20261128o_sitter_updates_in_portal.sql`).
 
 The wording is in `public/js/wa-templates.js`. To change it without editing code, use the **WhatsApp** tab in the dashboard: edit any message, switch it off, add your own, or go back to the built-in wording. Placeholders like `{owner_name}`, `{pet_names}`, `{dates}`, `{amount}` and `{payment_link}` are filled in from the booking (the tab lists them all). A line whose placeholder has no value yet is left out, so a message never shows `{payment_link}` before there is one.
 

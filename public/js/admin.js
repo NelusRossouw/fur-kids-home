@@ -718,6 +718,7 @@
     return box;
   }
 
+  var CHECKIN_KINDS = { visit: "Visit update", arrived: "Arrived", done: "Visit done", late: "Running late" };
   function checkinsFor(id) { return state.checkins.filter(function (c) { return c.booking_request_id === id; }); }
   function checkinList(b) {
     var list = checkinsFor(b.id);
@@ -730,7 +731,8 @@
         c.photo_path ? photo("visit-photos", c.photo_path, "Check-in photo") : null,
         h("div", null,
           h("strong", { text: fmtDateTime(c.created_at) }),
-          " ", h("span", { class: c.distance_m != null && c.distance_m > 500 ? "badge owed" : "muted", text: where }),
+          " ", h("span", { class: "badge", text: CHECKIN_KINDS[c.kind] || CHECKIN_KINDS.visit }),
+          c.kind === "late" ? null : [" ", h("span", { class: c.distance_m != null && c.distance_m > 500 ? "badge owed" : "muted", text: where })],
           c.lat != null ? [" ", h("a", { href: "https://www.google.com/maps/search/?api=1&query=" + c.lat + "," + c.lon, target: "_blank", rel: "noopener" }, "map")] : null,
           c.note ? h("div", { text: c.note }) : null));
     }))];
@@ -2339,7 +2341,7 @@
   // from the WhatsApp tab). Buttons open WhatsApp with the text filled in;
   // nothing is ever sent automatically.
   var WA = window.FKH_WA;
-  var AUDIENCES = [["owner", "To pet owners"], ["sitter", "To sitters"], ["from_sitter", "Sitters to owners (in the sitter portal)"]];
+  var AUDIENCES = [["owner", "To pet owners"], ["sitter", "To sitters"]];
   function templates(audience) {
     if (!WA) return [];
     return WA.merge(state.templateRows).filter(function (t) { return !audience || t.audience === audience; });
@@ -2364,7 +2366,7 @@
   function suggestedOwnerTemplate(b) {
     if (b.status === "matched") return "sitter_assigned";
     if (b.status === "quoted") return "quote_payment";
-    if (b.status === "paid") return b.start_date > today() ? "reminder_before" : "checkin_update";
+    if (b.status === "paid") return b.start_date > today() ? "reminder_before" : "owner_portal_link";
     if (b.status === "completed") return "review_request";
     return "booking_received";
   }

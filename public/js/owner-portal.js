@@ -529,6 +529,8 @@
     return (m < 1000 ? m + " m" : (m / 1000).toFixed(1) + " km") + " from your home";
   }
 
+  // What each kind of sitter update says.
+  var KIND_TEXT = { visit: "checked in", arrived: "has arrived", done: "finished the visit", late: "is running a bit late" };
   function checkinBox(b) {
     var cis = Array.isArray(b.checkins) ? b.checkins : [];
     var who = b.sitter ? b.sitter.first_name : "Your sitter";
@@ -552,9 +554,9 @@
       list.appendChild(h("li", { class: "timeline-item" + (newIds[ci.id] ? " is-new" : "") },
         h("div", { class: "timeline-head" },
           h("strong", { text: fmtClock(ci.created_at) }),
-          h("span", { class: ci.distance_m != null && ci.distance_m <= 150 ? "badge s-paid" : "badge", text: place }),
+          ci.kind === "late" ? null : h("span", { class: ci.distance_m != null && ci.distance_m <= 150 ? "badge s-paid" : "badge", text: place }),
           newIds[ci.id] ? h("span", { class: "badge owed", text: "New" }) : null),
-        h("div", { class: "small muted", text: who + " checked in" }),
+        h("div", { class: "small muted", text: KIND_TEXT[ci.kind] ? who + " " + KIND_TEXT[ci.kind] : who + " checked in" }),
         ci.note ? h("p", { class: "checkin-note", text: ci.note }) : null,
         photo));
     });
