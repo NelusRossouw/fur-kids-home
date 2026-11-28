@@ -555,7 +555,11 @@
       list.appendChild(h("li", { class: "timeline-item" + (newIds[ci.id] ? " is-new" : "") },
         h("div", { class: "timeline-head" },
           h("strong", { text: fmtClock(ci.created_at) }),
-          ci.kind === "late" ? null : h("span", { class: ci.distance_m != null && ci.distance_m <= 150 ? "badge s-paid" : "badge", text: place }),
+          ci.kind === "late" ? null : ci.lat != null && ci.lon != null
+            // Tap to see where the check-in was recorded.
+            ? h("a", { class: (ci.distance_m != null && ci.distance_m <= 150 ? "badge s-paid" : "badge") + " badge-link", target: "_blank", rel: "noopener",
+                href: "https://www.google.com/maps/search/?api=1&query=" + ci.lat + "," + ci.lon, "aria-label": place + ": show on map" }, place + " · map")
+            : h("span", { class: ci.distance_m != null && ci.distance_m <= 150 ? "badge s-paid" : "badge", text: place }),
           newIds[ci.id] ? h("span", { class: "badge owed", text: "New" }) : null),
         h("div", { class: "small muted", text: KIND_TEXT[ci.kind] ? who + " " + KIND_TEXT[ci.kind] : who + " checked in" }),
         ci.note ? h("p", { class: "checkin-note", text: ci.note }) : null,

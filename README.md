@@ -201,7 +201,7 @@ Pet owners sign in at `/my/` (linked as "Pet owner sign in" in every page footer
 - every check-in: date, time, the sitter's note, the photo, and whether the sitter was at the house. The page checks for new check-ins every 30 seconds while it's open (and straight away when the owner comes back to it), so there's no need to WhatsApp the owner after each visit
 - after a completed booking: a **Rate your sitter** button (until they've left a review)
 
-They never see the sitter's payout, address or exact location, or any admin notes. Everything comes through the
+They can tap a check-in's location badge to see on a map where it was recorded (check-ins only happen during their own paid booking). They never see the sitter's payout or home address, or any admin notes. Everything comes through the
 `claim_customer_profile()` and `my_bookings()` database functions, which only return that owner's own bookings.
 The owner portal can be installed on a phone like the sitter app ("Fur Kids").
 
