@@ -61,7 +61,7 @@
     <form class="form-card" data-table="booking_requests" data-success="book-done" data-email="bookingsEmail" data-summary-title="Sitter booking request">
       <fieldset>
         <legend>Which service?</legend>
-        <div class="options"><label class="option"><input type="radio" name="service_code" value="house_sit" required data-label="Service"> <div><strong>House sitting</strong><span>A sitter stays over at your home. Guide: R300 to R450 per night.</span></div></label><label class="option"><input type="radio" name="service_code" value="drop_in_twice_daily" required data-label="Service"> <div><strong>Twice-daily visits</strong><span>Morning and evening visits. Guide: R220 to R300 per day (2 visits).</span></div></label><label class="option"><input type="radio" name="service_code" value="drop_in_once" required data-label="Service"> <div><strong>Single visit</strong><span>One visit, any day you need. Guide: R120 to R160 per visit.</span></div></label></div>
+        <div class="options"><label class="option"><input type="radio" name="service_code" value="house_sit" required data-label="Service"> <div><strong>House sitting</strong><span>A sitter stays over at your home. <span data-price="house_sit">R380</span> <span data-unit="house_sit">per night</span>.</span></div></label><label class="option"><input type="radio" name="service_code" value="drop_in_twice_daily" required data-label="Service"> <div><strong>Twice-daily visits</strong><span>Morning and evening visits. <span data-price="drop_in_twice_daily">R260</span> <span data-unit="drop_in_twice_daily">per day (2 visits)</span>.</span></div></label><label class="option"><input type="radio" name="service_code" value="drop_in_once" required data-label="Service"> <div><strong>Single visit</strong><span>One visit, any day you need. <span data-price="drop_in_once">R140</span> <span data-unit="drop_in_once">per visit</span>.</span></div></label></div>
       </fieldset>
       <fieldset>
         <legend>Where and when?</legend>
@@ -219,6 +219,7 @@
 <script src="/js/address.js" defer></script>
 <script src="/js/photos.js" defer></script>
 <script src="/js/pets.js" defer></script>
+<script src="/js/rates.js" defer></script>
 <script src="/js/site.js" defer></script>
 </body>
 </html>

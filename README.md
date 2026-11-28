@@ -177,6 +177,20 @@ off until email is set up:
    `RESEND_API_KEY`, `NOTIFY_FROM` = `Fur Kids Home Sitters <bookings@furkidshome.co.za>` and
    `ADMIN_EMAIL` = `bookings@furkidshome.co.za`.
 
+## Rates (prices, extras, sitter share, travel)
+
+Prices live in the database, not in the pages. Change them in the admin dashboard on the **Rates** tab:
+
+- **Sitter share and travel**: the sitter's share of the price (70% to start; the rest is commission), their share of cancellation fees, the travel charge per km, the free km, whether the drive there and back is charged, and whether the sitter keeps all of the travel charge.
+- **Service prices**: the price and the "Charged" text (for example "per night") for each service. Untick "Offered" to stop showing a service.
+- **Extras and surcharges**: rand amounts, surcharge percentages or free items. Untick "In use" to hide one.
+
+The Services page, the home page and the booking form read these prices when they load, through the `public_rates()` database function. The commission is never shown publicly. If the database can't be reached, the pages show the standard prices that are written into the HTML.
+
+When you allocate a sitter to a booking, the dashboard shows each sitter's travel charge and a suggested price and payout (base price × nights, days or visits, plus travel). Press "Use these amounts" to fill them in, then add any extras by hand. Distances are measured in a straight line, so they slightly under-count the real drive.
+
+Setup: run `supabase/migrations/20261128e_rates.sql` once in the Supabase SQL Editor.
+
 ## Keys and secrets
 
 `public/js/config.js` is created at deploy time and is ignored by git. Never commit it,

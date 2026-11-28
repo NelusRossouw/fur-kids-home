@@ -170,3 +170,17 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .photo-buttons label { cursor: pointer; min-height: 44px; }
 .photo-buttons [hidden] { display: none; }
 .photo-buttons input:focus-visible + label { outline: 3px solid var(--orange); outline-offset: 2px; }
+
+/* ---------- Rates ---------- */
+.toolbar [hidden] { display: none; }
+.rates { padding-bottom: 48px; display: grid; gap: 4px; }
+.rates .edit-box { background: #fff; box-shadow: var(--shadow); }
+.rates-h { font-size: 1.3rem; margin: 0 0 10px; }
+.rates-table input[type="text"], .rates-table input[type="number"], .rates-table select {
+  font: inherit; font-size: 15px; padding: 6px 8px; min-height: 38px; border: 2px solid #D5C6B1; border-radius: 8px; background: #fff; width: 100%;
+}
+.rates-table input[type="number"] { min-width: 80px; max-width: 110px; }
+.rates-table input[type="text"] { min-width: 150px; }
+.rates-table input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); }
+.rates-table input:disabled { background: var(--sand); }
+.margin-line.suggest { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
