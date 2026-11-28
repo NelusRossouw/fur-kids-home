@@ -233,6 +233,21 @@ The **Statistics** tab in the dashboard shows, for the last 3, 6 or 12 months or
 
 It's worked out from the data already in the dashboard, so it needs no setup. Revenue counts the quoted price of paid bookings, in the month the owner paid.
 
+## WhatsApp messages
+
+Ready-written WhatsApp messages, filled in from the booking. A button opens WhatsApp (on your phone or WhatsApp Web) with the message ready; you check it, change it if you like, and press send. Nothing is sent automatically, and it costs nothing.
+
+- **In a booking:** a message to the owner (the dashboard picks one to suit the status, such as the quote with the payment link once it's quoted, or the review request once it's completed) and, once a sitter is chosen, a message to the sitter (asking if they're free, or confirming the booking).
+- **In the pay run:** "Tell <sitter> on WhatsApp" sends the payout amount and EFT reference.
+- **In a sitter's details:** the sitter portal invite, for approved sitters.
+- **In the sitter portal:** sitters get quick buttons for their confirmed bookings, such as "I've arrived" and "Visit done", to send to the owner.
+
+The wording is in `public/js/wa-templates.js`. To change it without editing code, use the **WhatsApp** tab in the dashboard: edit any message, switch it off, add your own, or go back to the built-in wording. Placeholders like `{owner_name}`, `{pet_names}`, `{dates}`, `{amount}` and `{payment_link}` are filled in from the booking (the tab lists them all). A line whose placeholder has no value yet is left out, so a message never shows `{payment_link}` before there is one.
+
+Setup: the built-in messages work straight away. To edit them on the WhatsApp tab, run `supabase/migrations/20261128i_message_templates.sql` once.
+
+Sending messages automatically (without pressing send) needs the WhatsApp Business Cloud API from Meta, with a business number and approved templates, and costs per message. That's a possible later step.
+
 ## Backups
 
 A nightly GitHub Action backs up the whole database and every stored photo, encrypted with your own passphrase. It needs four GitHub secrets to start working. See [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md) for setup, how to open a backup, and how to restore.

@@ -241,7 +241,8 @@
       api("price_extras?select=*&order=sort_order,id").catch(function () { return []; }),
       api("sitter_bank_accounts?select=*").catch(function () { return null; }),
       api("customers?select=*&order=created_at.desc&limit=5000").catch(function () { return null; }),
-      api("owner_reviews?select=*&order=created_at.desc&limit=2000").catch(function () { return null; })
+      api("owner_reviews?select=*&order=created_at.desc&limit=2000").catch(function () { return null; }),
+      api("message_templates?select=*&order=sort_order,id").catch(function () { return null; })
     ]).then(function (r) {
       state.suburbs = {}; r[0].forEach(function (s) { state.suburbs[s.slug] = s.name; });
       state.services = {}; r[1].forEach(function (s) { state.services[s.code] = s.name; });
@@ -249,6 +250,7 @@
       state.banks = r[8] ? {} : null; (r[8] || []).forEach(function (a) { state.banks[a.sitter_application_id] = a; });
       state.customersReady = !!r[9]; state.customers = r[9] || [];
       state.reviewsReady = !!r[10]; state.reviews = r[10] || [];
+      state.templatesReady = !!r[11]; state.templateRows = r[11] || [];
       state.bookings = r[2]; state.sitters = r[3]; state.messages = r[4]; state.checkins = r[5] || [];
       status("");
       render();
@@ -430,7 +432,7 @@
       t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab));
     });
     // The list tools (filters, search, export) don't apply to the Rates screen.
-    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun" || tab === "stats";
+    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun" || tab === "stats" || tab === "whatsapp";
     renderChips(); renderList();
   }
 
@@ -463,6 +465,7 @@
     if (state.tab === "rates") { list.appendChild(ratesView()); return; }
     if (state.tab === "payrun") { list.appendChild(payRunView()); return; }
     if (state.tab === "stats") { list.appendChild(statsView()); return; }
+    if (state.tab === "whatsapp") { list.appendChild(templatesView()); return; }
     var rows = currentRows();
     if (!rows.length) { list.appendChild(h("p", { class: "empty", text: "Nothing here yet." })); return; }
     rows.forEach(function (r) {
@@ -677,6 +680,9 @@
       contactButtons(b, "Hi " + firstName(b.full_name) + ", it's Fur Kids Home Sitters about your " + serviceName(b.service_code).toLowerCase() +
         " request for " + fmtDate(b.start_date) + " to " + fmtDate(b.end_date) + "."),
       b.status === "completed" ? reviewAsk(b) : null,
+      waComposer({ audience: "owner", phone: b.phone, ok: b.whatsapp_ok !== false, to: firstName(b.full_name),
+        vars: function () { return bookingVars(b, sitterById(b.matched_sitter_application_id)); },
+        pick: suggestedOwnerTemplate(b) }),
       customerLink(b),
       h("h3", { text: "Request" }),
       b.address_lat != null && b.address_lon != null ? h("p", { class: "contact-row" },
@@ -762,6 +768,18 @@
     }
     sel.addEventListener("change", updateSitterInfo); updateSitterInfo();
 
+    // Ready-written WhatsApp messages to the chosen sitter.
+    var sitterMsgs = h("div");
+    function updateSitterMsgs() {
+      sitterMsgs.textContent = "";
+      var s = sitterById(sel.value);
+      if (!s) return;
+      sitterMsgs.appendChild(h("h3", { text: "Message " + sitterFirst(s) }));
+      sitterMsgs.appendChild(waComposer({ audience: "sitter", phone: s.phone, ok: true, to: sitterFirst(s),
+        vars: function () { return bookingVars(b, s); }, pick: b.status === "paid" ? "sitter_confirmed" : "sitter_job_offer" }));
+    }
+    sel.addEventListener("change", updateSitterMsgs); updateSitterMsgs();
+
     // Suggested price from the Rates screen, for the chosen sitter.
     var suggestLine = h("div", { class: "margin-line suggest" });
     function updateSuggest() {
@@ -818,6 +836,7 @@
       sel.value = id; sel.dispatchEvent(new Event("change"));
       sel.scrollIntoView({ behavior: "smooth", block: "center" }); sel.focus();
     }));
+    wrap.appendChild(sitterMsgs);
     wrap.appendChild(h("h3", { text: "Manage" }));
     wrap.appendChild(form);
     return wrap;
@@ -831,6 +850,8 @@
           h("h2", { id: "detail-title", text: s.full_name }),
           h("p", { class: "muted" }, "Lives in " + suburbName(s.home_suburb_slug, s.area_other) + " · ", h("span", { class: "badge s-" + s.status, text: s.status })))),
       contactButtons(s, "Hi " + firstName(s.full_name) + ", it's Fur Kids Home Sitters about your sitter application."),
+      s.status === "approved" ? waComposer({ audience: "sitter", phone: s.phone, ok: true, to: sitterFirst(s),
+        vars: function () { return sitterVars(s); }, pick: "sitter_invite" }) : null,
       s.address_lat != null && s.address_lon != null ? h("p", { class: "contact-row" },
         h("a", { class: "btn-small btn-ghost-dark", target: "_blank", rel: "noopener",
           href: "https://www.google.com/maps/search/?api=1&query=" + s.address_lat + "," + s.address_lon }, "Open home address in Google Maps")) : null,
@@ -1164,7 +1185,7 @@
             h("td", { text: rand(b.sitter_payout) }));
         })))),
       h("div", { class: "field-row" }, field("Paid on (EFT)", date), field("EFT reference", ref, "Shows on the sitter's bank statement.")),
-      h("div", { class: "save-row" }, btn, msg));
+      h("div", { class: "save-row" }, btn, msg, payoutWa(s, amount, ref)));
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       if (!date.value) { msg.className = "save-msg err"; msg.textContent = "Choose the date you paid"; return; }
@@ -1509,6 +1530,177 @@
   }
 
   // ---------------------------------------------------------------- export
+  // ---------------------------------------------------------------- WhatsApp messages
+  // Ready-written messages (js/wa-templates.js, with the admin's own wording
+  // from the WhatsApp tab). Buttons open WhatsApp with the text filled in;
+  // nothing is ever sent automatically.
+  var WA = window.FKH_WA;
+  var AUDIENCES = [["owner", "To pet owners"], ["sitter", "To sitters"], ["from_sitter", "Sitters to owners (in the sitter portal)"]];
+  function templates(audience) {
+    if (!WA) return [];
+    return WA.merge(state.templateRows).filter(function (t) { return !audience || t.audience === audience; });
+  }
+  function sitterFirst(s) { return s ? firstName(s.full_name) : ""; }
+  function portalLink() { return location.origin + "/sitter/"; }
+  function bookingVars(b, s) {
+    var names = Array.isArray(b.pets) ? b.pets.map(function (p) { return p && p.name; }) : [];
+    var reviewed = state.reviews.some(function (r) { return r.booking_request_id === b.id; });
+    return {
+      owner_name: firstName(b.full_name), pet_names: (WA && WA.list(names)) || (b.pet_count > 1 ? "your pets" : "your pet"), pet_types: pets(b.pet_types).toLowerCase(),
+      pet_count: b.pet_count, service: serviceName(b.service_code).toLowerCase(),
+      dates: fmtDate(b.start_date) + " to " + fmtDate(b.end_date), start_date: fmtDate(b.start_date), end_date: fmtDate(b.end_date),
+      suburb: suburbName(b.suburb_slug, b.area_other), amount: rand(b.quoted_amount), payout: rand(b.sitter_payout),
+      reference: b.sitter_payout_reference || "", sitter_name: sitterFirst(s),
+      payment_link: b.pay_token && b.status !== "paid" && b.status !== "completed" ? location.origin + "/pay/?t=" + b.pay_token : "",
+      review_link: state.reviewsReady && b.review_token && !reviewed ? location.origin + "/leave-a-review.html?t=" + b.review_token : "",
+      portal_link: portalLink()
+    };
+  }
+  function sitterVars(s) { return { sitter_name: sitterFirst(s), portal_link: portalLink() }; }
+  function suggestedOwnerTemplate(b) {
+    if (b.status === "matched") return "sitter_assigned";
+    if (b.status === "quoted") return "quote_payment";
+    if (b.status === "paid") return b.start_date > today() ? "reminder_before" : "checkin_update";
+    if (b.status === "completed") return "review_request";
+    return "booking_received";
+  }
+  // A message fits when its opening line can be filled in completely.
+  function usable(t, vars) {
+    var first = String(t.body || "").split("\n").filter(function (l) { return l.trim(); })[0] || "";
+    return !/\{([a-z_]+)\}/.test(first.replace(/\{([a-z_]+)\}/g, function (m, k) { return vars[k] == null || vars[k] === "" ? m : ""; }));
+  }
+  function copyButton(getText) {
+    var btn = h("button", { class: "btn-small btn-ghost-dark", type: "button" }, "Copy text");
+    btn.addEventListener("click", function () {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(getText()).then(function () {
+        btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy text"; }, 1500);
+      });
+    });
+    return btn;
+  }
+  // o: { audience, phone, ok, to, vars(), pick }
+  function waComposer(o) {
+    if (!WA) return null;
+    var vars = o.vars();
+    var list = templates(o.audience).filter(function (t) { return t.active !== false && usable(t, vars); });
+    if (!list.length) return null;
+    var number = o.ok ? waNumber(o.phone) : "";
+    var sel = h("select", { "aria-label": "Message" }, list.map(function (t) {
+      return h("option", { value: t.code, selected: t.code === o.pick }, t.name);
+    }));
+    var text = h("textarea", { rows: "5", maxlength: "1500", "aria-label": "Message text" });
+    var go = h("a", { class: "btn-small btn-wa", target: "_blank", rel: "noopener" }, "Open in WhatsApp to " + o.to);
+    function link() { go.href = "https://wa.me/" + number + "?text=" + encodeURIComponent(text.value.trim()); }
+    function fill() {
+      var t = list.filter(function (x) { return x.code === sel.value; })[0] || list[0];
+      text.value = WA.render(t.body, o.vars()); link();
+    }
+    sel.addEventListener("change", fill); text.addEventListener("input", link); fill();
+    return h("div", { class: "wa-box" },
+      h("div", { class: "field" }, h("label", { text: "Ready-written WhatsApp message" }), sel),
+      text,
+      h("p", { class: "small muted", text: "You can change the text before opening WhatsApp. Edit the standard wording on the WhatsApp tab." }),
+      h("div", { class: "contact-row" },
+        number ? go : h("span", { class: "small muted", text: o.ok ? "No WhatsApp number saved. " : "Prefers not to use WhatsApp. " }),
+        copyButton(function () { return text.value; })));
+  }
+  // Pay run: tell the sitter their payout is on its way, with the EFT reference typed above.
+  function payoutWa(s, amount, refInput) {
+    if (!WA || !s) return null;
+    var t = templates("sitter").filter(function (x) { return x.code === "payout_done" && x.active !== false; })[0];
+    var n = waNumber(s.phone);
+    if (!t || !n) return null;
+    var a = h("a", { class: "btn-small btn-wa", target: "_blank", rel: "noopener" }, "Tell " + sitterFirst(s) + " on WhatsApp");
+    function upd() {
+      a.href = "https://wa.me/" + n + "?text=" + encodeURIComponent(WA.render(t.body,
+        { sitter_name: sitterFirst(s), payout: rand(amount), reference: refInput.value.trim(), portal_link: portalLink() }));
+    }
+    refInput.addEventListener("input", upd); upd();
+    return a;
+  }
+
+  // The WhatsApp tab: edit the standard wording.
+  var SAMPLE = {
+    owner_name: "Sarah", pet_names: "Bella and Milo", pet_types: "dogs", pet_count: 2, service: "house sitting",
+    dates: "12 Dec 2026 to 19 Dec 2026", start_date: "12 Dec 2026", end_date: "19 Dec 2026", suburb: "Durbanville",
+    amount: "R2 660", payout: "R1 862", reference: "FKH Thandi 1219", sitter_name: "Thandi",
+    payment_link: "https://fur-kids-home.pages.dev/pay/?t=...", review_link: "https://fur-kids-home.pages.dev/leave-a-review.html?t=...",
+    portal_link: "https://fur-kids-home.pages.dev/sitter/"
+  };
+  function templatesView() {
+    var wrap = h("div", { class: "rates" });
+    if (!WA) { wrap.appendChild(h("p", { class: "empty", text: "The message templates didn't load. Refresh the page." })); return wrap; }
+    if (!state.templatesReady) {
+      wrap.appendChild(h("div", { class: "panel" }, h("h2", { text: "WhatsApp messages" }),
+        h("p", { text: "You can already use the built-in messages in each booking. To change the wording, run the WhatsApp SQL file in the Supabase SQL Editor, then press Refresh." })));
+      return wrap;
+    }
+    wrap.appendChild(h("div", { class: "panel" },
+      h("h2", { class: "rates-h", text: "WhatsApp messages" }),
+      h("p", { text: "These messages appear in each booking, the pay run and the sitter portal. Pressing the button opens WhatsApp with the message ready; you check it and press send. Use these placeholders and they're filled in from the booking. A line whose placeholder has no value yet (such as a payment link) is left out." }),
+      h("dl", { class: "facts placeholders" }, Object.keys(WA.PLACEHOLDERS).map(function (k) {
+        return [h("dt", null, h("code", { text: "{" + k + "}" })), h("dd", { text: WA.PLACEHOLDERS[k] })];
+      }))));
+    AUDIENCES.forEach(function (a) {
+      wrap.appendChild(h("h2", { class: "rates-h", text: a[1] }));
+      templates(a[0]).forEach(function (t) { wrap.appendChild(templateBox(t)); });
+      wrap.appendChild(templateBox({ code: "", audience: a[0], name: "", body: "", active: true, builtin: false, isNew: true }));
+    });
+    return wrap;
+  }
+  function isDefault(code) { return WA.DEFAULTS.some(function (d) { return d.code === code; }); }
+  function templateBox(t) {
+    var name = h("input", { type: "text", maxlength: "80", value: t.name });
+    var body = h("textarea", { rows: "6", maxlength: "1500" }); body.value = t.body;
+    var active = h("input", { type: "checkbox", checked: t.active !== false });
+    var preview = h("p", { class: "wa-preview" });
+    function upd() { preview.textContent = WA.render(body.value, SAMPLE) || "(empty)"; }
+    body.addEventListener("input", upd); upd();
+    var msg = h("span", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn-small btn-solid", type: "submit" }, t.isNew ? "Add message" : "Save");
+    var reset = null;
+    if (!t.isNew && !t.builtin) {
+      reset = h("button", { class: "btn-small btn-ghost-dark", type: "button" }, isDefault(t.code) ? "Back to the built-in wording" : "Delete");
+      reset.addEventListener("click", function () {
+        if (!isDefault(t.code) && !window.confirm("Delete the message \"" + t.name + "\"?")) return;
+        savedBy(reset, msg, function () {
+          return api("message_templates?code=eq." + encodeURIComponent(t.code), { method: "DELETE" }).then(function () {
+            state.templateRows = state.templateRows.filter(function (r) { return r.code !== t.code; });
+            renderList();
+          });
+        });
+      });
+    }
+    var form = h(t.isNew ? "details" : "div", { class: "edit-box template-box" });
+    var inner = h("form", null,
+      h("div", { class: "field-row" }, field("Name", name), h("div", { class: "field" }, h("label", null, active, " Show this message"))),
+      field("Message", body),
+      h("p", { class: "small muted", text: "Example, with made-up details:" }), preview,
+      h("div", { class: "save-row" }, btn, reset, msg));
+    if (t.isNew) form.appendChild(h("summary", { text: "Add a new message" }));
+    else form.appendChild(h("p", { class: "small muted" }, t.builtin ? "Built-in wording" : "Your wording"));
+    form.appendChild(inner);
+    inner.addEventListener("submit", function (e) {
+      e.preventDefault();
+      savedBy(btn, msg, function () {
+        if (!name.value.trim()) throw new Error("Give the message a name");
+        if (!body.value.trim()) throw new Error("Write the message");
+        var row = {
+          code: t.code || ("custom_" + Date.now().toString(36)), audience: t.audience, name: name.value.trim(),
+          body: body.value.trim(), active: active.checked, sort_order: t.isNew ? 900 : (t.sort_order || 0)
+        };
+        return api("message_templates?on_conflict=code", { method: "POST", body: row,
+          prefer: "resolution=merge-duplicates,return=representation" }).then(function (rows) {
+          if (!rows || !rows.length) throw new Error("Not saved. Is this login an admin?");
+          state.templateRows = state.templateRows.filter(function (r) { return r.code !== row.code; }).concat(rows);
+          if (t.isNew || t.builtin) renderList();
+        });
+      });
+    });
+    return form;
+  }
+
   function csvCell(v) {
     if (v == null) return "";
     if (Array.isArray(v)) v = v.map(function (x) { return x && typeof x === "object" ? JSON.stringify(x) : x; }).join("; ");

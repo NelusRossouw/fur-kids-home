@@ -24,6 +24,9 @@
 
   var session = null;
   var sittings = [];
+  var myName = "";
+  // Quick WhatsApp messages to owners (js/wa-templates.js, with the admin's wording if changed).
+  var quickMsgs = window.FKH_WA ? window.FKH_WA.merge([]).filter(function (t) { return t.audience === "from_sitter"; }) : [];
   var flash = {}; // booking id -> message shown after the list reloads
 
   // ---------------------------------------------------------------- helpers
@@ -231,6 +234,8 @@
     }).then(function (rows) {
       if (!rows || !rows.length) { show("view-notlinked"); return; }
       var me = rows[0];
+      myName = String(me.full_name || "").trim().split(/\s+/)[0];
+      loadQuickMsgs();
       $("me-name").textContent = "Hello, " + String(me.full_name || "").split(" ")[0];
       if (me.photo_path) loadPhoto("sitter-photos", me.photo_path, $("me-avatar"), me.full_name);
       else $("me-avatar").textContent = String(me.full_name || "?").charAt(0).toUpperCase();
@@ -242,6 +247,15 @@
       show("view-app");
       setStatus("app-status", err.message, "error");
     });
+  }
+
+  function loadQuickMsgs() {
+    if (!window.FKH_WA) return;
+    rpc("my_message_templates").then(function (rows) {
+      quickMsgs = window.FKH_WA.merge((rows || []).map(function (r) { return Object.assign({ audience: "from_sitter" }, r); }))
+        .filter(function (t) { return t.audience === "from_sitter"; });
+      render();
+    }).catch(function () {}); // not set up yet: the built-in wording is used
   }
 
   function refresh() {
@@ -396,6 +410,19 @@
       wa ? h("a", { class: "btn-small btn-wa", href: "https://wa.me/" + wa, target: "_blank", rel: "noopener" }, "WhatsApp " + (b.owner_first_name || "owner")) : null,
       b.street_address || b.address_lat != null ? h("a", { class: "btn-small btn-ghost-dark", target: "_blank", rel: "noopener",
         href: b.address_lat != null ? maps(b.address_lat + "," + b.address_lon) : maps(b.street_address) }, "Directions") : null));
+    if (wa && window.FKH_WA && b.status !== "completed") {
+      var vars = { owner_name: b.owner_first_name, sitter_name: myName,
+        pet_names: window.FKH_WA.list((Array.isArray(b.pets) ? b.pets : []).map(function (p) { return p && p.name; })) || "your fur kids",
+        service: (SERVICES[b.service_code] || "").toLowerCase(), start_date: fmtDate(b.start_date), end_date: fmtDate(b.end_date) };
+      var btns = quickMsgs.filter(function (t) { return t.active !== false; }).map(function (t) {
+        var text = window.FKH_WA.render(t.body, vars);
+        return text ? h("a", { class: "btn-small btn-wa", href: "https://wa.me/" + wa + "?text=" + encodeURIComponent(text), target: "_blank", rel: "noopener" }, t.name) : null;
+      }).filter(Boolean);
+      if (btns.length) {
+        c.appendChild(h("p", { class: "small muted", text: "Quick WhatsApp message to " + (b.owner_first_name || "the owner") + " (you can change it before sending):" }));
+        c.appendChild(h("div", { class: "quick-msgs" }, btns));
+      }
+    }
     var facts = h("dl", { class: "facts" });
     [["Owner", b.owner_first_name], ["Address", b.street_address], ["Care notes", b.pet_details], ["Other notes", b.notes]]
       .forEach(function (p) { if (p[1]) { facts.appendChild(h("dt", { text: p[0] })); facts.appendChild(h("dd", { text: p[1] })); } });

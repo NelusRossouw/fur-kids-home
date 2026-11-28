@@ -10,7 +10,7 @@
 #   SUPABASE_URL               https://<project>.supabase.co
 #   SUPABASE_SERVICE_ROLE_KEY  The secret key (sb_secret_...). Only ever stored here, never in the website.
 #   BACKUP_PASSPHRASE          A long passphrase you keep somewhere safe offline. Without it, backups can't be opened.
-# See docs/BACKUP-AND-RESTORE.md.
+# See docs/BACKUP-AND-RESTORE.md for setup, opening a backup and restoring.
 name: Nightly backup
 
 on:
