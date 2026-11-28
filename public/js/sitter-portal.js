@@ -424,7 +424,8 @@
       }
     }
     var facts = h("dl", { class: "facts" });
-    [["Owner", b.owner_first_name], ["Address", b.street_address], ["Care notes", b.pet_details], ["Other notes", b.notes]]
+    [["Owner", b.owner_first_name], ["Owner's rating from sitters", b.owner_rating != null ? Number(b.owner_rating).toFixed(1) + " out of 5 (" + b.owner_rating_count + " ratings)" : ""],
+      ["Address", b.street_address], ["Care notes", b.pet_details], ["Other notes", b.notes]]
       .forEach(function (p) { if (p[1]) { facts.appendChild(h("dt", { text: p[0] })); facts.appendChild(h("dd", { text: p[1] })); } });
     c.appendChild(facts);
 
@@ -469,7 +470,61 @@
             ci.note ? h("div", { text: ci.note }) : null));
       })));
     }
+
+    if (b.status === "completed") c.appendChild(rateOwner(b));
     return c;
+  }
+
+  // ---------------------------------------------------------------- rate the owner
+  // 1 to 5 stars plus an optional comment, after a completed sitting. Only the
+  // admin sees it; other sitters see an average once the owner has enough ratings.
+  function starPicker(name, value) {
+    var box = h("div", { class: "stars" });
+    [5, 4, 3, 2, 1].forEach(function (n) {
+      var id = name + "-" + n;
+      box.appendChild(h("input", { type: "radio", name: name, id: id, value: String(n), checked: value === n }));
+      box.appendChild(h("label", { for: id, title: n + (n === 1 ? " star" : " stars") }, h("span", { class: "visually-hidden", text: n + (n === 1 ? " star" : " stars") })));
+    });
+    return box;
+  }
+  function rateOwner(b, editing) {
+    var who = b.owner_first_name || "the owner";
+    var wrap = h("div", { class: "rate-owner" });
+    if (b.my_rating && !editing) {
+      wrap.appendChild(h("h4", { text: "Your rating of " + who }));
+      wrap.appendChild(h("p", null, h("span", { class: "star-line", "aria-hidden": "true" }, "★★★★★".slice(0, b.my_rating),
+        h("span", { class: "off", text: "★★★★★".slice(b.my_rating) })), " " + b.my_rating + " out of 5"));
+      if (b.my_rating_comment) wrap.appendChild(h("p", { class: "muted small", text: "\u201C" + b.my_rating_comment + "\u201D" }));
+      wrap.appendChild(h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { wrap.replaceWith(rateOwner(b, true)); } }, "Change my rating"));
+      return wrap;
+    }
+    var name = "rate-" + b.id;
+    var stars = starPicker(name, b.my_rating || 0);
+    var note = h("textarea", { id: name + "-note", maxlength: "1000", rows: "2", placeholder: "Optional. For example: clear instructions, pets as described, easy to reach." });
+    note.value = b.my_rating_comment || "";
+    var msg = h("span", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn-small btn-solid", type: "submit" }, "Save rating");
+    var form = h("form", { class: "rate-form" },
+      h("fieldset", { class: "stars-field" }, h("legend", { text: "How was it working with " + who + "?" }), stars),
+      h("label", { class: "small", for: name + "-note", text: "Comment (only Fur Kids Home sees this)" }), note,
+      h("div", { class: "save-row" }, btn, b.my_rating ? h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { form.parentNode.replaceWith(rateOwner(b)); } }, "Cancel") : null, msg));
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var picked = form.querySelector("input[name='" + name + "']:checked");
+      if (!picked) { msg.className = "save-msg err"; msg.textContent = "Please choose 1 to 5 stars."; return; }
+      btn.disabled = true; msg.className = "save-msg"; msg.textContent = "Saving...";
+      rpc("rate_my_customer", { p_booking: b.id, p_rating: Number(picked.value), p_comment: note.value.trim() || null })
+        .then(function () {
+          b.my_rating = Number(picked.value); b.my_rating_comment = note.value.trim() || null;
+          var fresh = rateOwner(b); fresh.appendChild(h("p", { class: "save-msg ok", role: "status", text: "Thank you. Your rating is saved." }));
+          wrap.replaceWith(fresh);
+        })
+        .catch(function (err) { msg.className = "save-msg err"; msg.textContent = err.message; btn.disabled = false; });
+    });
+    wrap.appendChild(h("h4", { text: b.my_rating ? "Change your rating of " + who : "Rate " + who }));
+    wrap.appendChild(h("p", { class: "muted small", text: "Only Fur Kids Home sees your rating. Other sitters only see an average once an owner has a few ratings." }));
+    wrap.appendChild(form);
+    return wrap;
   }
 
   function distText(m) {

@@ -83,7 +83,7 @@
         <div class="field-row">
           <div class="field">
             <label for="phone">Cellphone <span class="req">*</span></label>
-            <input type="tel" id="phone" name="phone" required maxlength="20" autocomplete="tel" inputmode="tel" placeholder="e.g. 082 123 4567" pattern="[0-9+ ()-]{9,20}" data-label="Cell">
+            <input type="tel" id="phone" name="phone" required maxlength="20" autocomplete="tel" inputmode="tel" placeholder="e.g. 082 123 4567" pattern="[0-9+ \(\)\-]{9,20}" data-label="Cell">
           </div>
           <div class="field">
             <label for="email">Email <span class="req">*</span></label>
@@ -163,6 +163,18 @@
           <input type="file" id="sitter_photo" required accept="image/jpeg,image/png,image/webp,image/heic,image/heif" data-photo-upload="sitter-photos">
           <span class="hint pet-photo-note" id="sitter_photo_note" aria-live="polite"></span>
           <img class="pet-preview" id="sitter_photo_preview" alt="" hidden>
+        </div>
+        <div class="field">
+          <span class="label">Your ID document <span class="req">*</span></span>
+          <span class="hint">Take a photo or upload a picture of your South African ID card (front and back), the ID page of your green ID book, or your passport photo page. Make sure all the writing is readable. We only use it to check who you are and for the criminal record check. Only our admin team can see it, and we delete the picture once the checks are done (see our <a href="/privacy.html#sitter-id">privacy policy</a>).</span>
+          <label for="id_front">Front, or the ID page <span class="req">*</span></label>
+          <input type="file" id="id_front" required accept="image/jpeg,image/png,image/webp,image/heic,image/heif" data-photo-upload="sitter-ids" data-photo-field="id_front_path" data-photo-label="Uploading ID…">
+          <span class="hint pet-photo-note" id="id_front_note" aria-live="polite"></span>
+          <img class="pet-preview" id="id_front_preview" alt="" hidden>
+          <label for="id_back">Back of the ID card <span class="hint">(not needed for an ID book or passport)</span></label>
+          <input type="file" id="id_back" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" data-photo-upload="sitter-ids" data-photo-field="id_back_path" data-photo-label="Uploading ID…">
+          <span class="hint pet-photo-note" id="id_back_note" aria-live="polite"></span>
+          <img class="pet-preview" id="id_back_preview" alt="" hidden>
         </div>
         <label class="consent"><input type="checkbox" name="website_consent" data-type="bool" data-label="OK to show on website"> <span>Once I'm approved, you may show my photo, first name and a short intro on the Fur Kids Home Sitters website and social media.</span></label>
         <div class="field">

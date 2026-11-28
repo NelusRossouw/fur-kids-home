@@ -259,3 +259,13 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .hist-delete .hist-badge { background: #FBE4E2; color: var(--error); }
 .hist-changes { margin: 6px 0 0; padding-left: 18px; font-size: .95rem; }
 .hist-old { text-decoration: line-through; color: var(--muted); }
+
+/* Ratings */
+.rate-owner { border-top: 1px solid var(--line, #eadfce); margin-top: 14px; padding-top: 10px; }
+.rate-form textarea { width: 100%; margin: 4px 0 8px; }
+.rate-form .stars-field { margin-bottom: 8px; }
+/* Sitter ID documents */
+.id-docs { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0; }
+.id-docs figure { margin: 0; }
+.id-docs img { max-width: 260px; max-height: 180px; border-radius: 8px; border: 1px solid #ddd; cursor: zoom-in; display: block; }
+.id-docs figcaption { font-size: .85rem; color: #666; }

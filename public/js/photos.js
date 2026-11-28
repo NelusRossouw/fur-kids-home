@@ -7,9 +7,10 @@
    FKH_PHOTOS.upload(api, bucket, path, file): prepares and uploads one photo to
    a private Supabase storage bucket; resolves to the stored path, or null.
 
-   It also wires up the sitter application's profile photo: an
-   <input type="file" data-photo-upload="sitter-photos"> whose form gets the
-   uploaded path as photo_path. */
+   It also wires up the sitter application's photos: each
+   <input type="file" data-photo-upload="bucket" data-photo-field="column">
+   is uploaded and its form gets the stored path in that column (default
+   photo_path). */
 (function () {
   "use strict";
   var MAX_BYTES = 5 * 1024 * 1024, MAX_SIDE = 1600;
@@ -73,26 +74,43 @@
 
   window.FKH_PHOTOS = { prepare: prepare, upload: upload, uuid: uuid, check: check };
 
-  // Sitter application profile photo.
+  // Sitter application photos: each <input type="file" data-photo-upload="bucket">
+  // is uploaded before the form is sent, and its path goes into the field named
+  // by data-photo-field (default photo_path). All files of one application share
+  // a folder.
+  var byForm = [];
   document.querySelectorAll("input[type=file][data-photo-upload]").forEach(function (input) {
-    var form = input.form;
-    var bucket = input.getAttribute("data-photo-upload");
+    var form = input.form, entry = byForm.filter(function (e) { return e.form === form; })[0];
+    if (!entry) { entry = { form: form, inputs: [] }; byForm.push(entry); }
+    entry.inputs.push(input);
     var note = document.getElementById(input.id + "_note");
     var preview = document.getElementById(input.id + "_preview");
     input.addEventListener("change", function () { check(input, note, preview); });
-    form.fkhExtra = {
+  });
+  byForm.forEach(function (entry) {
+    entry.form.fkhExtra = {
       beforeInsert: function (data, api) {
-        var f = input.files && input.files[0];
-        if (!f) return Promise.resolve();
-        api.setLabel("Uploading photo…");
-        return upload(api, bucket, "applications/" + uuid() + "/photo", f).then(function (path) {
-          if (path) data.photo_path = path;
-        });
+        var folder = "applications/" + uuid() + "/";
+        return entry.inputs.reduce(function (chain, input) {
+          return chain.then(function () {
+            var f = input.files && input.files[0];
+            if (!f) return;
+            api.setLabel(input.getAttribute("data-photo-label") || "Uploading photo…");
+            var fieldName = input.getAttribute("data-photo-field") || "photo_path";
+            return upload(api, input.getAttribute("data-photo-upload"), folder + fieldName.replace(/_path$/, "").replace(/_/g, "-"), f)
+              .then(function (path) { if (path) data[fieldName] = path; });
+          });
+        }, Promise.resolve());
       },
       summaryLines: function () {
-        return input.files && input.files[0] ? ["Photo: I'll send my photo separately"] : [];
+        return entry.inputs.some(function (i) { return i.files && i.files[0]; }) ? ["Photos: I'll send my photos separately"] : [];
       },
-      reset: function () { if (preview) preview.hidden = true; if (note) note.textContent = ""; }
+      reset: function () {
+        entry.inputs.forEach(function (input) {
+          var note = document.getElementById(input.id + "_note"), preview = document.getElementById(input.id + "_preview");
+          if (preview) preview.hidden = true; if (note) note.textContent = "";
+        });
+      }
     };
   });
 })();
