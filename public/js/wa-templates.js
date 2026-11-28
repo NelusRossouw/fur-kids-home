@@ -23,8 +23,6 @@
       "Hi {owner_name}, here is your quote for the {service} from {dates}: {amount}.\n\nYou can pay securely by card here: {payment_link}\n\nYour booking is confirmed once payment is received. Any questions, just reply here.\n\nFur Kids Home Sitters" },
     { code: "reminder_before", audience: "owner", name: "Reminder before the sit", body:
       "Hi {owner_name}, a reminder that {sitter_name} starts your {service} on {start_date}. Please leave food, leads, litter and the vet's details ready, and give {sitter_name} the keys and any gate or alarm codes in person.\n\nHave a great trip!\nFur Kids Home Sitters" },
-    { code: "checkin_update", audience: "owner", name: "Check-in update", body:
-      "Hi {owner_name}, {sitter_name} has just checked in with {pet_names}. All is well.\nYou can see every check-in, with the time, note and photo, on your private link: {owner_portal_link}\n\nFur Kids Home Sitters" },
     { code: "owner_portal_link", audience: "owner", name: "Owner portal link", body:
       "Hi {owner_name}, your booking is confirmed! Here is your own private Fur Kids link. Tap it to see your sitter's details and every check-in with photos, as it happens. No password needed:\n{owner_portal_link}\n\nPlease keep it to yourself. It works until a while after your sitting.\n\nFur Kids Home Sitters" },
     { code: "review_request", audience: "owner", name: "Ask for a review", body:
@@ -37,14 +35,7 @@
     { code: "sitter_invite", audience: "sitter", name: "Sitter portal invite", body:
       "Hi {sitter_name}, welcome to Fur Kids Home Sitters! We've sent you an email invite to the sitter portal. Open it to set your password, then add your bank details for payouts: {portal_link}" },
     { code: "payout_done", audience: "sitter", name: "Payout sent", body:
-      "Hi {sitter_name}, we've paid {payout} into your account (reference {reference}). Thank you for looking after our fur kids!\n\nFur Kids Home Sitters" },
-    // From the sitter to the owner (sitter portal)
-    { code: "sitter_arrived", audience: "from_sitter", name: "I've arrived", body:
-      "Hi {owner_name}, it's {sitter_name} from Fur Kids Home Sitters. I've arrived and {pet_names} are doing well. I'll send a photo shortly." },
-    { code: "sitter_visit_done", audience: "from_sitter", name: "Visit done", body:
-      "Hi {owner_name}, {sitter_name} here. Visit done: {pet_names} have been fed, watered and had some fun. Everything is locked up. See you next visit!" },
-    { code: "sitter_running_late", audience: "from_sitter", name: "Running a bit late", body:
-      "Hi {owner_name}, {sitter_name} here. I'm running about 20 minutes late for today's visit. Sorry about that, {pet_names} will be looked after shortly." }
+      "Hi {sitter_name}, we've paid {payout} into your account (reference {reference}). Thank you for looking after our fur kids!\n\nFur Kids Home Sitters" }
   ];
 
   var PLACEHOLDERS = {
