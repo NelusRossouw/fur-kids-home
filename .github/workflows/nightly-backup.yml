@@ -1,0 +1,90 @@
+# Nightly encrypted backup of the Supabase database and all stored photos.
+#
+# Runs at 03:00 South African time, and on demand (Actions > Nightly backup > Run workflow).
+# Everything is encrypted with AES-256 before it leaves the runner, so the
+# backup file is unreadable without BACKUP_PASSPHRASE, even though this
+# repository is public. Nothing from the database is ever printed to the log.
+#
+# Needs four repository secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL            Session pooler connection string, with the database password
+#   SUPABASE_URL               https://<project>.supabase.co
+#   SUPABASE_SERVICE_ROLE_KEY  The secret key (sb_secret_...). Only ever stored here, never in the website.
+#   BACKUP_PASSPHRASE          A long passphrase you keep somewhere safe offline. Without it, backups can't be opened.
+# See docs/BACKUP-AND-RESTORE.md for setup, opening a backup and restoring.
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: "0 1 * * *"   # 01:00 UTC = 03:00 SAST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check the secrets are set
+        run: |
+          missing=""
+          for v in SUPABASE_DB_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_PASSPHRASE; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing"; exit 1; fi
+          if [ ${#BACKUP_PASSPHRASE} -lt 16 ]; then echo "::error::BACKUP_PASSPHRASE must be at least 16 characters"; exit 1; fi
+
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Dump the database (roles, schema, data)
+        run: |
+          umask 077
+          mkdir -p backup/db
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/db/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/db/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/db/data.sql --use-copy --data-only
+          ls -la backup/db | awk '{print $5, $9}'
+
+      - name: Download all stored photos
+        run: |
+          umask 077
+          node scripts/backup-storage.mjs backup/storage
+
+      - name: Pack and encrypt
+        run: |
+          umask 077
+          stamp=$(date -u +%Y-%m-%d)
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          tar -czf "fur-kids-backup-$stamp.tar.gz" backup
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+              --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 --s2k-count 65011712 \
+              -o "fur-kids-backup-$stamp.tar.gz.gpg" "fur-kids-backup-$stamp.tar.gz" <<< "$BACKUP_PASSPHRASE"
+          shred -u "fur-kids-backup-$stamp.tar.gz"
+          rm -rf backup
+          ls -la "fur-kids-backup-$stamp.tar.gz.gpg" | awk '{print "Encrypted backup:", $5, "bytes"}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fur-kids-backup-${{ env.STAMP }}
+          path: fur-kids-backup-${{ env.STAMP }}.tar.gz.gpg
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
