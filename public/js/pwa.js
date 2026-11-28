@@ -69,8 +69,9 @@
 
   // New version notice. The pages keep running the code they opened with, so an
   // app left open for days would miss updates. Every 10 minutes, and when the
-  // app comes back to the front, this checks whether the site's scripts changed
-  // and, if so, offers a one-tap update.
+  // app comes back to the front, this checks /version.json (written at each
+  // deploy), so every app sees every new deploy. Where there is no version.json
+  // (testing on a PC), it compares the page's own files instead.
   var scripts = Array.prototype.filter.call(document.scripts, function (s) {
     return s.src && new URL(s.src).origin === location.origin && !/config\.js$/.test(s.src);
   }).map(function (s) { return s.src.split("#")[0]; });
@@ -84,6 +85,27 @@
   }
   var baseline = null, lastCheck = 0, updBar = null;
   function fingerprint() {
+    return fetch("/version.json", { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("no version file");
+      return r.json();
+    }).then(function (v) {
+      if (!v || !v.version) throw new Error("no version");
+      label(v);
+      return "v:" + v.version;
+    }).catch(filesFingerprint);
+  }
+  // Shows which version this page is running, at the bottom of the page.
+  var shown = null;
+  function label(v) {
+    if (shown) return;
+    shown = document.createElement("p");
+    shown.className = "app-version";
+    shown.style.cssText = "text-align:center;font-size:12px;opacity:.6;margin:24px 0 90px";
+    var d = new Date(v.built);
+    shown.textContent = "Version " + v.version + (isNaN(d) ? "" : " · " + d.toLocaleString("en-ZA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
+    document.body.appendChild(shown);
+  }
+  function filesFingerprint() {
     return Promise.all(scripts.map(function (u) {
       return fetch(u, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(); return r.text(); });
     })).then(function (texts) {
