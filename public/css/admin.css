@@ -311,3 +311,4 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .owner-details .pet-rows { margin: 10px 0; }
 .rate-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
 .portal-foot { margin: 28px 0 40px; text-align: center; }
+.badge-link { text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
