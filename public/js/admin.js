@@ -352,7 +352,8 @@
       } else if (state.tab === "sitters") {
         btn = h("button", { class: "row", type: "button" },
           h("span", { class: "title", text: r.full_name }),
-          h("span", { class: "badge s-" + r.status, text: r.status }),
+          h("span", null, r.show_on_site && r.status === "approved" ? h("span", { class: "badge s-paid", text: "On website" }) : null, " ",
+            h("span", { class: "badge s-" + r.status, text: r.status })),
           h("span", { class: "meta" },
             "Lives in ", h("b", { text: suburbName(r.home_suburb_slug, r.area_other) }),
             " · Covers ", (r.suburbs_covered || []).map(function (s) { return state.suburbs[s] || s; }).join(", "),
@@ -442,6 +443,18 @@
     if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
   }
 
+  // After a completed sit: a ready-written WhatsApp asking the owner for a Google review.
+  function reviewAsk(b) {
+    var link = S.googleReviewUrl || (location.origin + "/review.html");
+    var wa = b.whatsapp_ok !== false && waLink(b.phone, "Hi " + firstName(b.full_name) + ", thank you for choosing Fur Kids Home Sitters! " +
+      "We hope your fur kids enjoyed their time with us. If you have a minute, a short Google review would help us a lot: " + link);
+    var mail = "mailto:" + b.email + "?subject=" + encodeURIComponent("How did we do?") + "&body=" + encodeURIComponent(
+      "Hi " + firstName(b.full_name) + ",\n\nThank you for choosing Fur Kids Home Sitters! If you have a minute, a short Google review would help us a lot:\n" + link + "\n\nThank you,\nFur Kids Home Sitters");
+    return h("div", { class: "contact-row" },
+      wa ? h("a", { class: "btn-small btn-solid", href: wa, target: "_blank", rel: "noopener" }, "Ask for a review on WhatsApp") : null,
+      h("a", { class: "btn-small btn-ghost-dark", href: mail }, "Ask for a review by email"));
+  }
+
   function bookingDetail(b) {
     var n = nights(b.start_date, b.end_date);
     var length = b.service_code === "house_sit" ? n + (n === 1 ? " night" : " nights") : (n + 1) + ((n + 1) === 1 ? " day" : " days");
@@ -452,6 +465,7 @@
       h("p", { class: "muted" }, serviceName(b.service_code) + " in " + suburbName(b.suburb_slug, b.area_other) + " · ", h("span", { class: "badge s-" + b.status, text: b.status })),
       contactButtons(b, "Hi " + firstName(b.full_name) + ", it's Fur Kids Home Sitters about your " + serviceName(b.service_code).toLowerCase() +
         " request for " + fmtDate(b.start_date) + " to " + fmtDate(b.end_date) + "."),
+      b.status === "completed" ? reviewAsk(b) : null,
       h("h3", { text: "Request" }),
       facts([
         ["Dates", fmtDate(b.start_date) + " to " + fmtDate(b.end_date) + " (" + length + ")"],
@@ -588,15 +602,27 @@
       return { col: c[0], cb: cb, el: h("label", null, cb, c[1], s[c[0]] ? h("small", { text: " (" + fmtDate(s[c[0]]) + ")" }) : null) };
     });
     var notes = h("textarea", { maxlength: "4000" }); notes.value = s.admin_notes || "";
+    var parts = String(s.full_name || "").trim().split(/\s+/);
+    var suggested = parts[0] + (parts.length > 1 ? " " + parts[parts.length - 1].charAt(0).toUpperCase() + "." : "");
+    var onSite = h("input", { type: "checkbox", checked: !!s.show_on_site });
+    var pubName = h("input", { type: "text", maxlength: "40", value: s.public_name || "", placeholder: suggested });
+    var pubBlurb = h("textarea", { maxlength: "300", placeholder: "e.g. Vet nursing student who grew up with Labradors. Happy with cats and older dogs." });
+    pubBlurb.value = s.public_blurb || "";
     var row = saveRow();
     var form = h("form", { class: "edit-box" },
       field("Status", st, "Only approved sitters can be matched to bookings."),
       h("div", { class: "field" }, h("span", { class: "label", text: "Vetting" }), h("div", { class: "checks" }, boxes.map(function (b) { return b.el; }))),
+      h("div", { class: "field" }, h("span", { class: "label", text: "On the website (Our sitters page)" }),
+        h("div", { class: "checks" }, h("label", null, onSite, "Show on the website", h("small", { text: " (only once approved, and only if the sitter agreed)" })))),
+      h("div", { class: "field-row" }, field("Name shown", pubName, "Blank uses: " + (parts[0] || "first name")), field("Short intro (300 characters)", pubBlurb)),
       field("Your notes", notes, "Private. Interview notes, reference feedback."),
       row.el);
 
     wireSave(form, row, "sitter_applications", s.id, function () {
-      var out = { status: st.value, admin_notes: notes.value.trim() || null };
+      var out = { status: st.value, admin_notes: notes.value.trim() || null,
+        show_on_site: onSite.checked, public_name: pubName.value.trim() || null, public_blurb: pubBlurb.value.trim() || null };
+      if (out.public_name && out.public_name.length < 2) throw new Error("Name shown needs at least 2 letters");
+      if (out.show_on_site && out.status !== "approved" && !window.confirm("This sitter isn't approved, so they won't appear on the website until you approve them. Save anyway?")) throw new Error("Not saved");
       boxes.forEach(function (b) { out[b.col] = b.cb.checked ? (s[b.col] || new Date().toISOString()) : null; });
       if (out.status === "approved" && (!out.id_checked_at || !out.references_checked_at)) {
         if (!window.confirm("ID or references aren't ticked yet. Approve anyway?")) throw new Error("Not saved");

@@ -16,6 +16,8 @@ public/                 The website itself (this is what gets hosted)
   book.html             Book a sitter (request form)
   become-a-sitter.html  Sitter application form
   about.html            Trust and vetting, about us
+  sitters.html          Our sitters, filterable by suburb (approved sitters who agreed to be shown)
+  review.html           "How did we do?" page that sends clients to your Google review link
   contact.html          Contact details and message form
   terms.html            Terms (placeholder, needs an attorney's review)
   privacy.html          POPIA privacy notice (placeholder, needs review)
@@ -26,6 +28,7 @@ public/                 The website itself (this is what gets hosted)
   js/site.js            Menu, WhatsApp/email links
   js/forms.js           Sends the forms to Supabase
   js/admin.js           The admin dashboard
+  js/sitters.js         Loads the public sitter list for sitters.html
   js/config.example.js  Example of the generated Supabase config
   img/                  Logos and the social sharing image
   _headers              Security headers (Cloudflare Pages / Netlify)
@@ -41,6 +44,10 @@ supabase/make-admin.sql   Gives your login access to the admin dashboard
   international format, e.g. `"27821234567"`. Until it's set, every WhatsApp button falls back
   to email and the floating WhatsApp button is hidden.
 - **Facebook link:** set `facebookUrl` in the same file.
+- **Google reviews:** once your Google Business Profile is live, open it, click **Ask for reviews**
+  (or "Get more reviews"), copy the link, and paste it into `googleReviewUrl` in the same file.
+  Until then the "Leave us a Google review" links stay hidden and `/review.html` asks for feedback
+  by the contact form instead.
 - **Prices, text, suburbs:** edit the HTML pages directly. Suburbs also live in the
   `suburbs` table in Supabase, so add new ones in both places.
 
@@ -107,6 +114,15 @@ It shows every booking request, sitter application and contact message, and lets
 - tick off sitter vetting (ID, references, interview, criminal check) and approve sitters
 - open WhatsApp, call or email anyone with one tap, with a ready-written first line
 - export any tab to CSV (do this weekly: the free tier has no automatic backups)
+
+**Showing a sitter on the website:** open the sitter, tick **Show on the website** (only once
+they've agreed), optionally set the name shown (for example "Thandi M.") and a short intro, and
+make sure their status is **approved**. They then appear on `/sitters.html` under every suburb
+they cover. Only their display name, intro, areas, services, pets and completed vetting checks
+are public, never their phone, email or full name.
+
+**After a completed sit:** open the booking and use **Ask for a review on WhatsApp** to send the
+owner a ready-written message with your review link.
 
 **One-time setup**
 

@@ -53,6 +53,14 @@
     if (url) a.setAttribute("href", url);
   });
 
+  // Google review: links get the review URL, and anything marked
+  // data-review-only stays hidden until googleReviewUrl is set.
+  if (S.googleReviewUrl) {
+    document.querySelectorAll("[data-review]").forEach(function (a) { a.setAttribute("href", S.googleReviewUrl); });
+    document.querySelectorAll("[data-review-only]").forEach(function (el) { el.hidden = false; });
+    document.querySelectorAll("[data-review-missing]").forEach(function (el) { el.hidden = true; });
+  }
+
   var y = document.getElementById("year");
   if (y) y.textContent = new Date().getFullYear();
 
@@ -63,4 +71,8 @@
     var radio = document.querySelector('input[name="service_code"][value="' + CSS.escape(svc) + '"]');
     if (radio) radio.checked = true;
   }
+  // ...and the suburb from ?area=walmer (links from the Our sitters page)
+  var area = params.get("area");
+  var sub = document.getElementById("suburb_slug");
+  if (area && sub && sub.querySelector('option[value="' + CSS.escape(area) + '"]')) sub.value = area;
 })();
