@@ -33,7 +33,8 @@
     search: "",
     bookings: [], sitters: [], messages: [], checkins: [],
     suburbs: {}, services: {},
-    serviceRows: [], extras: [], rates: null   // Rates tab (null until the rates SQL has been run)
+    serviceRows: [], extras: [], rates: null,  // Rates tab (null until the rates SQL has been run)
+    banks: null                                // sitter bank details by sitter id (null until that SQL has been run)
   };
 
   // ---------------------------------------------------------------- helpers
@@ -235,11 +236,13 @@
       api("checkins?select=*&order=created_at.desc&limit=2000").catch(function () { return []; }),
       // Rates: empty until the rates SQL has been run.
       api("rate_settings?select=*&id=eq.1").catch(function () { return []; }),
-      api("price_extras?select=*&order=sort_order,id").catch(function () { return []; })
+      api("price_extras?select=*&order=sort_order,id").catch(function () { return []; }),
+      api("sitter_bank_accounts?select=*").catch(function () { return null; })
     ]).then(function (r) {
       state.suburbs = {}; r[0].forEach(function (s) { state.suburbs[s.slug] = s.name; });
       state.services = {}; r[1].forEach(function (s) { state.services[s.code] = s.name; });
       state.serviceRows = r[1]; state.rates = (r[6] && r[6][0]) || null; state.extras = r[7] || [];
+      state.banks = r[8] ? {} : null; (r[8] || []).forEach(function (a) { state.banks[a.sitter_application_id] = a; });
       state.bookings = r[2]; state.sitters = r[3]; state.messages = r[4]; state.checkins = r[5] || [];
       status("");
       render();
@@ -383,7 +386,7 @@
     var tiles = [
       { n: bk.filter(function (b) { return b.status === "new"; }).length, l: "New booking requests", tab: "bookings", f: "new", cls: "warn" },
       { n: bk.filter(function (b) { return b.status === "quoted"; }).length, l: "Quoted, awaiting payment", tab: "bookings", f: "awaiting" },
-      { n: owed.length, l: "Sitter payouts owed", sub: owed.length ? rand(owedTotal) : "", tab: "bookings", f: "owed", cls: "money" },
+      { n: owed.length, l: "Sitter payouts owed", sub: owed.length ? rand(owedTotal) : "", tab: "payrun", f: "owed", cls: "money" },
       { n: toReview, l: "Sitter applications to review", tab: "sitters", f: "open", cls: "warn" }
     ];
     var box = $("tiles"); box.textContent = "";
@@ -406,7 +409,7 @@
       t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab));
     });
     // The list tools (filters, search, export) don't apply to the Rates screen.
-    $("search").hidden = $("export").hidden = tab === "rates";
+    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun";
     renderChips(); renderList();
   }
 
@@ -437,6 +440,7 @@
   function renderList() {
     var list = $("list"); list.textContent = "";
     if (state.tab === "rates") { list.appendChild(ratesView()); return; }
+    if (state.tab === "payrun") { list.appendChild(payRunView()); return; }
     var rows = currentRows();
     if (!rows.length) { list.appendChild(h("p", { class: "empty", text: "Nothing here yet." })); return; }
     rows.forEach(function (r) {
@@ -811,6 +815,8 @@
       ]));
     }
 
+    if (state.banks) wrap.appendChild(bankBox(s));
+
     var st = select(SITTER_STATUSES, s.status);
     var boxes = CHECKS.map(function (c) {
       var cb = h("input", { type: "checkbox", checked: !!s[c[0]] });
@@ -869,6 +875,147 @@
     }, "messages");
     wrap.appendChild(form);
     return wrap;
+  }
+
+  // ---------------------------------------------------------------- bank details
+  var ACC_TYPES = { cheque: "Cheque or current", savings: "Savings", transmission: "Transmission" };
+  function bankFacts(a) {
+    return facts([["Bank", a.bank_name], ["Account holder", a.account_holder], ["Account number", a.account_number],
+      ["Branch code", a.branch_code], ["Account type", ACC_TYPES[a.account_type] || a.account_type], ["Last changed", fmtDateTime(a.updated_at)]]);
+  }
+  function bankBadge(a) {
+    if (!a) return h("span", { class: "badge owed", text: "No bank details" });
+    return a.verified_at ? h("span", { class: "badge s-paid", text: "Bank details checked" })
+      : h("span", { class: "badge s-new", text: "Bank details not checked" });
+  }
+  function setBankVerified(a, on) {
+    return api("sitter_bank_accounts?sitter_application_id=eq." + encodeURIComponent(a.sitter_application_id),
+      { method: "PATCH", body: { verified_at: on ? new Date().toISOString() : null }, prefer: "return=representation" })
+      .then(function (rows) {
+        if (!rows || !rows.length) throw new Error("Not saved. Is this login an admin?");
+        state.banks[a.sitter_application_id] = rows[0];
+      });
+  }
+  // Admin-only view of a sitter's bank details, with a "checked" switch.
+  function bankBox(s) {
+    var a = state.banks[s.id];
+    var box = h("div", null, h("h3", null, "Bank details (private) ", bankBadge(a)));
+    if (!a) {
+      box.appendChild(h("p", { class: "muted small", text: s.user_id ? "Not added yet. The sitter adds them in the sitter portal."
+        : "The sitter adds these in the sitter portal once they have a login." }));
+      return box;
+    }
+    box.appendChild(bankFacts(a));
+    var msg = h("span", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn-small " + (a.verified_at ? "btn-ghost-dark" : "btn-solid"), type: "button" },
+      a.verified_at ? "Mark as not checked" : "Mark as checked");
+    btn.addEventListener("click", function () {
+      savedBy(btn, msg, function () { return setBankVerified(a, !a.verified_at).then(function () { openDetail("sitters", s.id); }); });
+    });
+    box.appendChild(h("p", { class: "muted small", text: a.verified_at
+      ? "Checked " + fmtDate(a.verified_at) + ". If the sitter changes these details, they show as not checked again."
+      : "Confirm these with the sitter by phone before the first payout, in case someone else changed them." }));
+    box.appendChild(h("div", { class: "save-row" }, btn, msg));
+    return box;
+  }
+
+  // ---------------------------------------------------------------- pay run
+  // Payouts owed (owner has paid, payout set, not yet paid to the sitter).
+  // "Due now" once the sitting has ended or is marked completed.
+  function isDue(b) { return b.status === "completed" || b.end_date < today(); }
+  function payRunView() {
+    var wrap = h("div", { class: "rates payrun" });
+    var owed = state.bookings.filter(payoutOwed);
+    var due = owed.filter(isDue), later = owed.filter(function (b) { return !isDue(b); });
+    var groups = {};
+    due.forEach(function (b) {
+      var id = b.matched_sitter_application_id || "none";
+      (groups[id] = groups[id] || []).push(b);
+    });
+    var ids = Object.keys(groups);
+    var total = due.reduce(function (t, b) { return t + Number(b.sitter_payout || 0); }, 0);
+    var sum = function (list) { return list.reduce(function (t, b) { return t + Number(b.sitter_payout || 0); }, 0); };
+
+    var head = h("div", { class: "edit-box" },
+      h("h2", { class: "rates-h", text: "Pay run" }),
+      h("p", null, due.length ? ["Due now: ", h("b", { text: rand(total) }), " to " + ids.length + (ids.length === 1 ? " sitter" : " sitters") +
+        " for " + due.length + (due.length === 1 ? " booking." : " bookings.")] : "Nothing due right now."),
+      later.length ? h("p", { class: "muted small", text: "Coming up: " + rand(sum(later)) + " for " + later.length +
+        (later.length === 1 ? " booking that hasn't" : " bookings that haven't") + " finished yet." }) : null,
+      state.banks === null ? h("p", { class: "muted small", text: "Bank details aren't set up in the database yet. Run the bank details SQL file, then press Refresh." }) : null,
+      due.length ? h("div", { class: "save-row" },
+        h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { exportPayRun(ids, groups); } }, "Export pay run (CSV)")) : null);
+    wrap.appendChild(head);
+
+    ids.forEach(function (id) { wrap.appendChild(payGroup(id, groups[id])); });
+
+    var recent = state.bookings.filter(function (b) { return b.sitter_paid_at && b.sitter_payout != null; })
+      .sort(function (a, b) { return a.sitter_paid_at < b.sitter_paid_at ? 1 : -1; }).slice(0, 30);
+    if (recent.length) {
+      wrap.appendChild(h("div", { class: "edit-box" }, h("h2", { class: "rates-h", text: "Recently paid" }),
+        h("div", { class: "table-scroll" }, h("table", { class: "dist-table" },
+          h("thead", null, h("tr", null, ["Paid on", "Sitter", "Booking", "Amount", "Reference"].map(function (t) { return h("th", { text: t }); }))),
+          h("tbody", null, recent.map(function (b) {
+            var s = sitterById(b.matched_sitter_application_id);
+            return h("tr", null, h("td", { text: fmtDate(b.sitter_paid_at) }), h("td", { text: s ? s.full_name : "" }),
+              h("td", { text: b.full_name + ", " + fmtDate(b.start_date) }), h("td", { text: rand(b.sitter_payout) }),
+              h("td", { text: b.sitter_payout_reference || "" }));
+          }))))));
+    }
+    return wrap;
+  }
+  function payReference(s) {
+    var name = s ? String(s.full_name || "").trim().split(/\s+/)[0] : "Sitter";
+    return ("FKH " + name + " " + today().slice(5).replace("-", "")).slice(0, 30);
+  }
+  function payGroup(id, list) {
+    var s = sitterById(id), a = state.banks ? state.banks[id] : null;
+    var amount = list.reduce(function (t, b) { return t + Number(b.sitter_payout || 0); }, 0);
+    var date = h("input", { type: "date", value: today() });
+    var ref = h("input", { type: "text", maxlength: "120", value: payReference(s) });
+    var msg = h("span", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn-small btn-solid", type: "submit" }, "Mark " + rand(amount) + " as paid");
+    var form = h("form", { class: "edit-box" },
+      h("div", { class: "sitting-head" }, h("h2", { class: "rates-h", text: s ? s.full_name : "No sitter linked" }),
+        h("strong", { class: "pay-total", text: rand(amount) })),
+      state.banks ? h("p", null, bankBadge(a)) : null,
+      a ? bankFacts(a) : null,
+      h("div", { class: "table-scroll" }, h("table", { class: "dist-table" },
+        h("thead", null, h("tr", null, ["Booking", "Service", "Dates", "Payout"].map(function (t) { return h("th", { text: t }); }))),
+        h("tbody", null, list.map(function (b) {
+          return h("tr", null, h("td", null, h("a", { href: "#", onclick: function (e) { e.preventDefault(); openDetail("bookings", b.id); } }, b.full_name)),
+            h("td", { text: serviceName(b.service_code) }), h("td", { text: fmtDate(b.start_date) + " to " + fmtDate(b.end_date) }),
+            h("td", { text: rand(b.sitter_payout) }));
+        })))),
+      h("div", { class: "field-row" }, field("Paid on (EFT)", date), field("EFT reference", ref, "Shows on the sitter's bank statement.")),
+      h("div", { class: "save-row" }, btn, msg));
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!date.value) { msg.className = "save-msg err"; msg.textContent = "Choose the date you paid"; return; }
+      if (state.banks && (!a || !a.verified_at) &&
+        !window.confirm((a ? "These bank details haven't been checked yet." : "This sitter has no bank details saved.") + " Mark as paid anyway?")) return;
+      savedBy(btn, msg, function () {
+        var body = { sitter_paid_at: dateToTs(date.value), sitter_payout_reference: ref.value.trim() || null };
+        return Promise.all(list.map(function (b) { return patch("booking_requests", b.id, body); })).then(function (rows) {
+          rows.forEach(function (u) { for (var i = 0; i < state.bookings.length; i++) if (state.bookings[i].id === u.id) state.bookings[i] = u; });
+          render();
+        });
+      });
+    });
+    return form;
+  }
+  // One line per sitter: what a bank's bulk-payment import needs. Columns are
+  // generic; adjust in a spreadsheet if your bank wants a specific layout.
+  function exportPayRun(ids, groups) {
+    var rows = [["Sitter", "Bank", "Branch code", "Account number", "Account type", "Account holder", "Amount", "Reference", "Bank details checked", "Bookings"]];
+    ids.forEach(function (id) {
+      var s = sitterById(id), a = state.banks ? state.banks[id] : null, list = groups[id];
+      rows.push([s ? s.full_name : "", a ? a.bank_name : "", a ? a.branch_code : "", a ? a.account_number : "",
+        a ? (ACC_TYPES[a.account_type] || a.account_type) : "", a ? a.account_holder : "",
+        list.reduce(function (t, b) { return t + Number(b.sitter_payout || 0); }, 0).toFixed(2),
+        payReference(s), a && a.verified_at ? "Yes" : "No", list.length]);
+    });
+    downloadCsv(rows, "fur-kids-pay-run-" + today() + ".csv");
   }
 
   // ---------------------------------------------------------------- rates
@@ -1053,22 +1200,25 @@
   }
 
   // ---------------------------------------------------------------- export
+  function csvCell(v) {
+    if (v == null) return "";
+    if (Array.isArray(v)) v = v.map(function (x) { return x && typeof x === "object" ? JSON.stringify(x) : x; }).join("; ");
+    else if (typeof v === "object") v = JSON.stringify(v);
+    v = String(v);
+    if (/^[=+\-@]/.test(v)) v = "'" + v; // stop spreadsheet formulas from visitor text
+    return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+  function downloadCsv(rows, filename) {
+    var csv = rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n");
+    var a = h("a", { href: URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" })), download: filename });
+    document.body.appendChild(a); a.click(); a.remove();
+  }
   function exportCsv() {
     var tab = state.tab, rows = state[tab];
-    if (!rows.length) { status("Nothing to export yet.", "info"); return; }
+    if (!rows || !rows.length) { status("Nothing to export yet.", "info"); return; }
     var cols = Object.keys(rows[0]);
-    function cell(v) {
-      if (v == null) return "";
-      if (Array.isArray(v)) v = v.map(function (x) { return x && typeof x === "object" ? JSON.stringify(x) : x; }).join("; ");
-      else if (typeof v === "object") v = JSON.stringify(v);
-      v = String(v);
-      if (/^[=+\-@]/.test(v)) v = "'" + v; // stop spreadsheet formulas from visitor text
-      return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-    }
-    var csv = [cols.join(",")].concat(rows.map(function (r) { return cols.map(function (c) { return cell(r[c]); }).join(","); })).join("\r\n");
     var name = { bookings: "booking-requests", sitters: "sitter-applications", messages: "contact-messages" }[tab];
-    var a = h("a", { href: URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })), download: "fur-kids-" + name + "-" + today() + ".csv" });
-    document.body.appendChild(a); a.click(); a.remove();
+    downloadCsv([cols].concat(rows.map(function (r) { return cols.map(function (c) { return r[c]; }); })), "fur-kids-" + name + "-" + today() + ".csv");
   }
 
   start();

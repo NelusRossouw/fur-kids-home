@@ -192,6 +192,18 @@ When you allocate a sitter to a booking, the dashboard shows each sitter's trave
 
 Setup: run `supabase/migrations/20261128e_rates.sql` once in the Supabase SQL Editor.
 
+## Sitter bank details and pay run
+
+**Bank details.** Sitters add their bank details in the sitter portal (under "Bank details for payouts"). They only ever see the last 4 digits back. Only admins can see the full details, on the sitter's page in the dashboard and on the Pay run tab. Before the first payout, phone the sitter to confirm the details, then press **Mark as checked**. If a sitter changes their details later, they show as not checked again. This protects against someone changing the account after getting into a sitter's login.
+
+**Pay run** (admin dashboard, Pay run tab). It lists every payout owed: the owner has paid, a sitter payout is set, and no EFT has been recorded yet. Payouts are **due now** once the sitting has ended or is marked completed. Each sitter gets one total, with their bank details. To pay:
+
+1. Press **Export pay run (CSV)** for a list with bank, branch code, account number, amount and reference. You can use it for your bank's bulk payment import, or to capture the payments by hand.
+2. Pay each sitter by EFT in your banking app.
+3. Back in the Pay run, set the date and reference and press **Mark … as paid**. Sitters see "Paid" and the date in their portal.
+
+Setup: run `supabase/migrations/20261128f_bank_details_pay_run.sql` once in the Supabase SQL Editor (after the rates file).
+
 ## Payments (Yoco card + EFT) and invoices (Zoho Invoice)
 
 Each booking gets one payment link, `/pay/?t=...`. The owner sees the service, dates and amount,
