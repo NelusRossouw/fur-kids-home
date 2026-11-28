@@ -183,6 +183,7 @@
     $("signout").addEventListener("click", signOut);
     $("refresh").addEventListener("click", loadAll);
     $("export").addEventListener("click", exportCsv);
+    $("add-new").addEventListener("click", function () { openNew(state.tab); });
     $("search").addEventListener("input", function (e) { state.search = e.target.value.trim().toLowerCase(); renderList(); });
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) {
       t.addEventListener("click", function () { setTab(t.getAttribute("data-tab")); });
@@ -396,6 +397,10 @@
 
   // ---------------------------------------------------------------- render
   function render() { renderTiles(); renderCounts(); renderChips(); renderList(); }
+  function updateAddButton() {
+    var addLabel = { bookings: "New booking", sitters: "Add sitter", customers: "Add customer" }[state.tab];
+    $("add-new").hidden = !addLabel; if (addLabel) $("add-new").textContent = "+ " + addLabel;
+  }
 
   function renderTiles() {
     var bk = state.bookings;
@@ -432,11 +437,13 @@
       t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab));
     });
     // The list tools (filters, search, export) don't apply to the Rates screen.
-    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun" || tab === "stats" || tab === "whatsapp";
+    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun" || tab === "stats" || tab === "whatsapp" || tab === "history";
+
     renderChips(); renderList();
   }
 
   function renderChips() {
+    updateAddButton();
     var box = $("chips"); box.textContent = "";
     if (!FILTERS[state.tab]) return;
     FILTERS[state.tab].forEach(function (f) {
@@ -466,6 +473,7 @@
     if (state.tab === "payrun") { list.appendChild(payRunView()); return; }
     if (state.tab === "stats") { list.appendChild(statsView()); return; }
     if (state.tab === "whatsapp") { list.appendChild(templatesView()); return; }
+    if (state.tab === "history") { list.appendChild(historyView()); return; }
     var rows = currentRows();
     if (!rows.length) { list.appendChild(h("p", { class: "empty", text: "Nothing here yet." })); return; }
     rows.forEach(function (r) {
@@ -839,6 +847,10 @@
     wrap.appendChild(sitterMsgs);
     wrap.appendChild(h("h3", { text: "Manage" }));
     wrap.appendChild(form);
+    wrap.appendChild(editSection("Edit the request: owner, dates, address, pets, vet", bookingForm(b, false)));
+    wrap.appendChild(historyBox("booking_requests", b.id));
+    wrap.appendChild(deleteButton("Delete this booking", "Delete the booking for " + b.full_name + " (" + fmtDate(b.start_date) +
+      ")? Its check-ins and payments are deleted with it.", "booking_requests", "id", b.id, "bookings"));
     return wrap;
   }
 
@@ -937,6 +949,10 @@
 
     wrap.appendChild(h("h3", { text: "Manage" }));
     wrap.appendChild(form);
+    wrap.appendChild(editSection("Edit their details: contact, address, areas, services", sitterForm(s, false)));
+    wrap.appendChild(historyBox("sitter_applications", s.id));
+    wrap.appendChild(deleteButton("Delete this sitter", "Delete " + s.full_name + "? Their bank details and check-ins are deleted too, and they're removed from their bookings.",
+      "sitter_applications", "id", s.id, "sitters"));
     return wrap;
   }
 
@@ -1034,16 +1050,11 @@
       other.map(function (b) { return b.full_name + ", " + b.email; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join("; ") +
       "). They were linked by matching email or phone. Check this if it looks wrong." }));
 
-    var notes = h("textarea", { maxlength: "4000" }); notes.value = c.admin_notes || "";
-    var wa = h("input", { type: "checkbox", checked: c.whatsapp_ok });
-    var row = saveRow();
-    var form = h("form", { class: "edit-box" },
-      field("Your notes about this customer", notes, "Private. Preferences, how they like updates, anything to remember. Never store alarm or gate codes."),
-      h("div", { class: "checks" }, h("label", null, wa, "Happy to be contacted on WhatsApp")),
-      row.el);
-    wireSave(form, row, "customers", c.id, function () { return { admin_notes: notes.value.trim() || null, whatsapp_ok: wa.checked }; }, "customers");
-    wrap.appendChild(h("h3", { text: "Notes" }));
-    wrap.appendChild(form);
+    wrap.appendChild(h("h3", { text: "Details and notes" }));
+    wrap.appendChild(customerForm(c, false));
+    wrap.appendChild(historyBox("customers", c.id));
+    wrap.appendChild(deleteButton("Delete this customer", "Delete the customer record for " + c.full_name +
+      "? Their bookings are kept, but no longer linked to a customer.", "customers", "id", c.id, "customers"));
     return wrap;
   }
 
@@ -1109,8 +1120,9 @@
     var a = state.banks[s.id];
     var box = h("div", null, h("h3", null, "Bank details (private) ", bankBadge(a)));
     if (!a) {
-      box.appendChild(h("p", { class: "muted small", text: s.user_id ? "Not added yet. The sitter adds them in the sitter portal."
-        : "The sitter adds these in the sitter portal once they have a login." }));
+      box.appendChild(h("p", { class: "muted small", text: s.user_id ? "Not added yet. The sitter adds them in the sitter portal, or you can add them here."
+        : "The sitter adds these in the sitter portal once they have a login, or you can add them here." }));
+      box.appendChild(editSection("Add bank details", bankForm(s, null)));
       return box;
     }
     box.appendChild(bankFacts(a));
@@ -1124,6 +1136,8 @@
       ? "Checked " + fmtDate(a.verified_at) + ". If the sitter changes these details, they show as not checked again."
       : "Confirm these with the sitter by phone before the first payout, in case someone else changed them." }));
     box.appendChild(h("div", { class: "save-row" }, btn, msg));
+    box.appendChild(editSection("Edit bank details", bankForm(s, a)));
+    box.appendChild(deleteButton("Delete bank details", "Delete " + s.full_name + "'s bank details?", "sitter_bank_accounts", "sitter_application_id", s.id, "sitters"));
     return box;
   }
 
@@ -1541,6 +1555,415 @@
   }
 
   // ---------------------------------------------------------------- export
+  // ---------------------------------------------------------------- add, edit, delete records
+  // Every change is recorded in the audit log by the database (see the
+  // History tab), and deletes can be restored from there.
+  var SERVICE_CODES = ["house_sit", "drop_in_twice_daily", "drop_in_once"];
+  var BANK_NAMES = ["Absa", "African Bank", "Bidvest Bank", "Capitec", "Discovery Bank", "FNB", "Investec", "Nedbank", "Standard Bank", "TymeBank"];
+  function txt(v, max, attrs) { return h("input", Object.assign({ type: "text", maxlength: String(max || 120), value: v == null ? "" : v }, attrs || {})); }
+  function area(v, max) { var t = h("textarea", { maxlength: String(max || 2000) }); t.value = v || ""; return t; }
+  function checkGroup(options, selected) {
+    selected = selected || [];
+    var boxes = options.map(function (o) { return { v: o[0], cb: h("input", { type: "checkbox", checked: selected.indexOf(o[0]) !== -1 }), label: o[1] }; });
+    return { el: h("div", { class: "checks checks-inline" }, boxes.map(function (b) { return h("label", null, b.cb, b.label); })),
+      values: function () { return boxes.filter(function (b) { return b.cb.checked; }).map(function (b) { return b.v; }); } };
+  }
+  function suburbPicker(slug, other) {
+    var sel = h("select", null, h("option", { value: "" }, "Other area (type it below)"),
+      Object.keys(state.suburbs).sort(function (a, b) { return state.suburbs[a].localeCompare(state.suburbs[b]); }).map(function (k) {
+        return h("option", { value: k, selected: k === slug }, state.suburbs[k]);
+      }));
+    var oth = txt(other, 80, { placeholder: "Area, if not in the list" });
+    return { sel: sel, other: oth };
+  }
+  function petTypeOptions() { return Object.keys(PET_TYPE).map(function (k) { return [k, PET_TYPE[k]]; }); }
+  function serviceOptions() { return SERVICE_CODES.map(function (c) { return [c, serviceName(c)]; }); }
+  function req(v, label) { v = String(v || "").trim(); if (!v) throw new Error(label + " is required"); return v; }
+  function emailOk(v, label) { v = req(v, label).toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) throw new Error(label + " doesn't look right"); return v; }
+  function phoneOk(v) { v = req(v, "Phone"); if (v.length < 9 || v.length > 20) throw new Error("Phone must be 9 to 20 characters"); return v; }
+  function digitsPhone(v) {
+    var d = String(v || "").replace(/\D/g, "");
+    if (!d) return null;
+    if (/^0\d{9}$/.test(d)) d = "27" + d.slice(1);
+    if (d.length < 6 || d.length > 16) throw new Error("Phone number doesn't look right");
+    return d;
+  }
+  function formMsg(form) { return form.querySelector(".save-msg"); }
+
+  // Deletes a record after a clear warning. It stays restorable on the History tab.
+  function deleteButton(label, warning, table, keyCol, id, listName) {
+    var msg = h("span", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn-small btn-danger", type: "button" }, label);
+    btn.addEventListener("click", function () {
+      if (!window.confirm(warning + "\n\nYou can undo this from the History tab.")) return;
+      savedBy(btn, msg, function () {
+        return api(table + "?" + keyCol + "=eq." + encodeURIComponent(id), { method: "DELETE", prefer: "return=representation" }).then(function (rows) {
+          if (!rows || !rows.length) throw new Error("Not deleted. Is this login an admin?");
+          return loadAll().then(function () {
+            var dlg = $("detail"); if (dlg.open) dlg.close();
+            status("Deleted. To undo, open the History tab and press Restore.", "ok");
+          });
+        });
+      });
+    });
+    return h("div", { class: "danger-zone" }, h("div", { class: "save-row" }, btn, msg));
+  }
+  function insertRow(table, body) {
+    return api(table, { method: "POST", body: body, prefer: "return=representation" }).then(function (rows) {
+      if (!rows || !rows.length) throw new Error("Not saved. Is this login an admin?");
+      return rows[0];
+    });
+  }
+
+  // ---------- Bookings
+  function petsEditor(list) {
+    var rows = [];
+    var box = h("div", { class: "pets-edit" });
+    var addBtn = h("button", { class: "btn-small btn-ghost-dark", type: "button" }, "Add a pet");
+    function addRow(p) {
+      p = p || {};
+      var r = { keep: p, name: txt(p.name, 40, { "aria-label": "Pet name", placeholder: "Name" }),
+        type: h("select", { "aria-label": "Type" }, petTypeOptions().map(function (o) { return h("option", { value: o[0], selected: o[0] === (p.type || "dog") }, o[1]); })),
+        age: txt(p.age, 30, { "aria-label": "Age", placeholder: "Age" }) };
+      r.el = h("div", { class: "pet-edit-row" }, r.name, r.type, r.age,
+        h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { rows.splice(rows.indexOf(r), 1); r.el.remove(); } }, "Remove"));
+      rows.push(r); box.insertBefore(r.el, addBtn);
+    }
+    box.appendChild(addBtn);
+    addBtn.addEventListener("click", function () { addRow(); });
+    (list || []).forEach(addRow);
+    return { el: box, values: function () {
+      return rows.filter(function (r) { return r.name.value.trim(); }).map(function (r) {
+        return Object.assign({}, r.keep, { name: r.name.value.trim(), type: r.type.value, age: r.age.value.trim() || undefined });
+      });
+    } };
+  }
+  function bookingForm(b, isNew) {
+    var f = {
+      name: txt(b.full_name, 120), email: txt(b.email, 160, { type: "email" }), phone: txt(b.phone, 20, { type: "tel" }),
+      wa: h("input", { type: "checkbox", checked: b.whatsapp_ok !== false }),
+      service: h("select", null, serviceOptions().map(function (o) { return h("option", { value: o[0], selected: o[0] === b.service_code }, o[1]); })),
+      start: h("input", { type: "date", value: b.start_date || "" }), end: h("input", { type: "date", value: b.end_date || "" }),
+      sub: suburbPicker(b.suburb_slug, b.area_other), address: txt(b.street_address, 200),
+      count: h("input", { type: "number", min: "1", max: "20", value: b.pet_count || 1 }),
+      types: checkGroup(petTypeOptions(), b.pet_types), pets: petsEditor(b.pets),
+      details: area(b.pet_details), notes: area(b.notes),
+      vetName: txt(b.vet_name, 120), vetPhone: txt(b.vet_phone, 20, { type: "tel" }), vetAddress: txt(b.vet_address, 200),
+      consent: h("input", { type: "checkbox", checked: !!isNew ? false : true })
+    };
+    var row = saveRow();
+    var form = h("form", { class: "edit-box" },
+      h("div", { class: "field-row" }, field("Owner's name", f.name), field("Email", f.email)),
+      h("div", { class: "field-row" }, field("Phone", f.phone), h("div", { class: "field" }, h("span", { class: "label", text: "WhatsApp" }), h("label", null, f.wa, " Happy to use WhatsApp"))),
+      h("div", { class: "field-row" }, field("Service", f.service), field("Number of pets", f.count)),
+      h("div", { class: "field-row" }, field("From", f.start), field("To", f.end)),
+      h("div", { class: "field-row" }, field("Suburb", f.sub.sel), field("Other area", f.sub.other)),
+      field("Street address", f.address, "Changing it clears the map pin; the distance to sitters then uses the suburb."),
+      h("div", { class: "field" }, h("span", { class: "label", text: "Pet types" }), f.types.el),
+      h("div", { class: "field" }, h("span", { class: "label", text: "Pets" }), f.pets.el),
+      field("Care notes", f.details), field("Other notes from the owner", f.notes),
+      h("div", { class: "field-row" }, field("Vet", f.vetName), field("Vet phone", f.vetPhone)),
+      field("Vet address", f.vetAddress),
+      isNew ? h("div", { class: "checks" }, h("label", null, f.consent, " The owner agreed to the privacy policy (required)")) : null,
+      row.el);
+    function build() {
+      var out = {
+        full_name: req(f.name.value, "Owner's name"), email: emailOk(f.email.value, "Email"), phone: phoneOk(f.phone.value),
+        whatsapp_ok: f.wa.checked, service_code: f.service.value,
+        start_date: req(f.start.value, "From date"), end_date: req(f.end.value, "To date"),
+        suburb_slug: f.sub.sel.value || null, area_other: f.sub.other.value.trim() || null,
+        street_address: f.address.value.trim() || null,
+        pet_count: Number(f.count.value) || 1, pet_types: f.types.values(), pets: f.pets.values(),
+        pet_details: f.details.value.trim() || null, notes: f.notes.value.trim() || null,
+        vet_name: f.vetName.value.trim() || null, vet_phone: f.vetPhone.value.trim() || null, vet_address: f.vetAddress.value.trim() || null
+      };
+      if (out.end_date < out.start_date) throw new Error("The end date is before the start date");
+      if (!out.suburb_slug && !out.area_other) throw new Error("Choose a suburb or type the area");
+      if (out.pets.length > out.pet_count) out.pet_count = out.pets.length;
+      if (!isNew && out.street_address !== (b.street_address || null)) { out.address_lat = null; out.address_lon = null; }
+      if (isNew) { if (!f.consent.checked) throw new Error("Tick that the owner agreed to the privacy policy"); out.popia_consent = true; out.source = "admin"; }
+      return out;
+    }
+    if (isNew) {
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        savedBy(row.btn, row.msg, function () {
+          return insertRow("booking_requests", build()).then(function (nb) {
+            return loadAll().then(function () { openDetail("bookings", nb.id, "Booking added"); });
+          });
+        });
+      });
+    } else wireSave(form, row, "booking_requests", b.id, build, "bookings");
+    return form;
+  }
+  function editSection(title, content, open) {
+    return h("details", { class: "edit-section", open: !!open }, h("summary", { text: title }), content);
+  }
+
+  // ---------- Customers
+  function customerForm(c, isNew) {
+    var f = { name: txt(c.full_name, 120), email: txt(c.email, 160, { type: "email" }), phone: txt(c.phone ? "+" + c.phone : "", 20, { type: "tel" }),
+      wa: h("input", { type: "checkbox", checked: c.whatsapp_ok !== false }), notes: area(c.admin_notes, 4000) };
+    var row = saveRow();
+    var form = h("form", { class: "edit-box" },
+      h("div", { class: "field-row" }, field("Name", f.name), field("Email", f.email)),
+      h("div", { class: "field-row" }, field("Phone", f.phone), h("div", { class: "field" }, h("span", { class: "label", text: "WhatsApp" }), h("label", null, f.wa, " Happy to be contacted on WhatsApp"))),
+      field("Your notes about this customer", f.notes, "Private. Preferences, how they like updates, anything to remember. Never store alarm or gate codes."),
+      row.el);
+    function build() {
+      var email = f.email.value.trim() ? emailOk(f.email.value, "Email") : null;
+      return { full_name: req(f.name.value, "Name"), email: email, phone: digitsPhone(f.phone.value), whatsapp_ok: f.wa.checked,
+        admin_notes: f.notes.value.trim() || null };
+    }
+    if (isNew) {
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        savedBy(row.btn, row.msg, function () {
+          return insertRow("customers", build()).then(function (nc) {
+            return loadAll().then(function () { openDetail("customers", nc.id, "Customer added"); });
+          });
+        });
+      });
+    } else wireSave(form, row, "customers", c.id, build, "customers");
+    return form;
+  }
+
+  // ---------- Sitters
+  function sitterForm(s, isNew) {
+    var f = { name: txt(s.full_name, 120), email: txt(s.email, 160, { type: "email" }), phone: txt(s.phone, 20, { type: "tel" }),
+      wa: h("input", { type: "checkbox", checked: s.whatsapp_ok !== false }),
+      home: suburbPicker(s.home_suburb_slug, s.area_other), address: txt(s.street_address, 200),
+      km: h("input", { type: "number", min: "1", max: "100", value: s.travel_km || "" }),
+      transport: h("input", { type: "checkbox", checked: !!s.has_transport }),
+      covers: checkGroup(Object.keys(state.suburbs).sort(function (a, b) { return state.suburbs[a].localeCompare(state.suburbs[b]); })
+        .map(function (k) { return [k, state.suburbs[k]]; }), s.suburbs_covered),
+      services: checkGroup(serviceOptions(), s.services_offered), pets: checkGroup(petTypeOptions(), s.pet_types),
+      avail: txt(s.availability, 300), exp: area(s.experience), about: area(s.about),
+      consent: h("input", { type: "checkbox" }) };
+    var row = saveRow();
+    var form = h("form", { class: "edit-box" },
+      h("div", { class: "field-row" }, field("Full name", f.name), field("Email", f.email)),
+      h("div", { class: "field-row" }, field("Phone", f.phone), h("div", { class: "field" }, h("span", { class: "label", text: "Contact" }),
+        h("label", null, f.wa, " Happy to use WhatsApp"), h("label", null, f.transport, " Has own transport"))),
+      h("div", { class: "field-row" }, field("Home suburb", f.home.sel), field("Other area", f.home.other)),
+      h("div", { class: "field-row" }, field("Home address (private)", f.address, "Changing it clears the map pin."), field("Will travel up to (km)", f.km)),
+      h("div", { class: "field" }, h("span", { class: "label", text: "Suburbs covered" }), f.covers.el),
+      h("div", { class: "field" }, h("span", { class: "label", text: "Services" }), f.services.el),
+      h("div", { class: "field" }, h("span", { class: "label", text: "Pets they look after" }), f.pets.el),
+      field("Availability", f.avail), field("Experience", f.exp), field("About them", f.about),
+      isNew ? h("div", { class: "checks" }, h("label", null, f.consent, " The sitter agreed to background checks and the privacy policy (required)")) : null,
+      row.el);
+    function build() {
+      var out = { full_name: req(f.name.value, "Full name"), email: emailOk(f.email.value, "Email"), phone: phoneOk(f.phone.value),
+        whatsapp_ok: f.wa.checked, has_transport: f.transport.checked,
+        home_suburb_slug: f.home.sel.value || null, area_other: f.home.other.value.trim() || null,
+        street_address: f.address.value.trim() || null, travel_km: f.km.value ? Number(f.km.value) : null,
+        suburbs_covered: f.covers.values(), services_offered: f.services.values(), pet_types: f.pets.values(),
+        availability: f.avail.value.trim() || null, experience: req(f.exp.value, "Experience"), about: f.about.value.trim() || null };
+      if (!out.home_suburb_slug && !out.area_other) throw new Error("Choose a home suburb or type the area");
+      if (!out.suburbs_covered.length) throw new Error("Tick at least one suburb covered");
+      if (!out.services_offered.length) throw new Error("Tick at least one service");
+      if (out.travel_km != null && (out.travel_km < 1 || out.travel_km > 100)) throw new Error("Travel distance must be 1 to 100 km");
+      if (!isNew && out.street_address !== (s.street_address || null)) { out.address_lat = null; out.address_lon = null; }
+      if (isNew) {
+        if (!f.consent.checked) throw new Error("Tick that the sitter agreed to checks and the privacy policy");
+        out.consent_checks = true; out.popia_consent = true; out.source = "admin";
+        delete out.address_lat; delete out.address_lon;
+      }
+      return out;
+    }
+    if (isNew) {
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        savedBy(row.btn, row.msg, function () {
+          return insertRow("sitter_applications", build()).then(function (ns) {
+            return loadAll().then(function () { openDetail("sitters", ns.id, "Sitter added. Tick their checks and approve them below."); });
+          });
+        });
+      });
+    } else wireSave(form, row, "sitter_applications", s.id, build, "sitters");
+    return form;
+  }
+
+  // ---------- Bank details (admin)
+  function bankForm(s, a) {
+    a = a || {};
+    var bank = h("input", { type: "text", maxlength: "60", value: a.bank_name || "", list: "bank-list" });
+    var list = h("datalist", { id: "bank-list" }, BANK_NAMES.map(function (n) { return h("option", { value: n }); }));
+    var holder = txt(a.account_holder || s.full_name, 100), num = txt(a.account_number, 16, { inputmode: "numeric" });
+    var branch = txt(a.branch_code, 6, { inputmode: "numeric" });
+    var type = h("select", null, Object.keys(ACC_TYPES).map(function (k) { return h("option", { value: k, selected: k === (a.account_type || "cheque") }, ACC_TYPES[k]); }));
+    var msg = h("span", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn-small btn-solid", type: "submit" }, a.bank_name ? "Save bank details" : "Add bank details");
+    var form = h("form", { class: "edit-box" }, list,
+      h("div", { class: "field-row" }, field("Bank", bank), field("Account holder", holder)),
+      h("div", { class: "field-row" }, field("Account number", num), field("Branch code", branch, "6 digits. Most banks use one universal code.")),
+      field("Account type", type),
+      h("p", { class: "muted small", text: "Saving marks them as not checked, so confirm them with the sitter before the next payout." }),
+      h("div", { class: "save-row" }, btn, msg));
+    bank.addEventListener("change", function () {
+      var codes = { "Absa": "632005", "African Bank": "430000", "Bidvest Bank": "462005", "Capitec": "470010", "Discovery Bank": "679000",
+        "FNB": "250655", "Investec": "580105", "Nedbank": "198765", "Standard Bank": "051001", "TymeBank": "678910" };
+      if (codes[bank.value] && !branch.value) branch.value = codes[bank.value];
+    });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      savedBy(btn, msg, function () {
+        var body = { bank_name: req(bank.value, "Bank"), account_holder: req(holder.value, "Account holder"),
+          account_number: num.value.replace(/\D/g, ""), branch_code: branch.value.replace(/\D/g, ""), account_type: type.value, verified_at: null };
+        if (!/^\d{6,16}$/.test(body.account_number)) throw new Error("Account number must be 6 to 16 digits");
+        if (!/^\d{6}$/.test(body.branch_code)) throw new Error("Branch code must be 6 digits");
+        var call = a.bank_name
+          ? api("sitter_bank_accounts?sitter_application_id=eq." + encodeURIComponent(s.id), { method: "PATCH", body: body, prefer: "return=representation" })
+          : api("sitter_bank_accounts", { method: "POST", body: Object.assign({ sitter_application_id: s.id }, body), prefer: "return=representation" });
+        return call.then(function (rows) {
+          if (!rows || !rows.length) throw new Error("Not saved. Is this login an admin?");
+          state.banks[s.id] = rows[0]; openDetail("sitters", s.id, "Bank details saved");
+        });
+      });
+    });
+    return form;
+  }
+
+  // ---------- New records (the "Add" button)
+  function openNew(tab) {
+    var body = $("detail-body"); body.textContent = "";
+    if (tab === "bookings") body.appendChild(h("div", null, h("h2", { id: "detail-title", text: "New booking" }),
+      h("p", { class: "muted", text: "For a booking made by phone or WhatsApp. It's linked to the customer by email or phone, like website bookings." }),
+      bookingForm({ service_code: "house_sit", pet_count: 1, pet_types: [], pets: [] }, true)));
+    else if (tab === "sitters") body.appendChild(h("div", null, h("h2", { id: "detail-title", text: "Add a sitter" }),
+      h("p", { class: "muted", text: "For a sitter who applied another way. They start as Applied: tick their checks and approve them after saving." }),
+      sitterForm({ suburbs_covered: [], services_offered: [], pet_types: [] }, true)));
+    else if (tab === "customers") body.appendChild(h("div", null, h("h2", { id: "detail-title", text: "Add a customer" }),
+      customerForm({ whatsapp_ok: true }, true)));
+    else return;
+    var dlg = $("detail");
+    if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
+  }
+
+  // ---------------------------------------------------------------- history (audit log)
+  var TABLE_LABELS = { customers: "Customer", booking_requests: "Booking", sitter_applications: "Sitter", sitter_bank_accounts: "Bank details",
+    checkins: "Check-in", owner_reviews: "Review", payments: "Payment", contact_messages: "Message", profiles: "Login",
+    rate_settings: "Rates", service_types: "Service", price_extras: "Price extra", message_templates: "WhatsApp message" };
+  var TABLE_TABS = { customers: "customers", booking_requests: "bookings", sitter_applications: "sitters" };
+  var FIELD_LABELS = { full_name: "Name", email: "Email", phone: "Phone", whatsapp_ok: "WhatsApp OK", street_address: "Address",
+    address_lat: "Map pin (lat)", address_lon: "Map pin (lon)", suburb_slug: "Suburb", home_suburb_slug: "Home suburb", area_other: "Other area",
+    pets: "Pets", pet_types: "Pet types", pet_count: "Number of pets", pet_details: "Care notes", notes: "Owner's notes", vet_name: "Vet",
+    vet_phone: "Vet phone", vet_address: "Vet address", start_date: "From", end_date: "To", service_code: "Service", status: "Status",
+    matched_sitter_application_id: "Sitter", quoted_amount: "Price quoted", yoco_reference: "Yoco reference", paid_at: "Owner paid on",
+    sitter_payout: "Sitter payout", sitter_paid_at: "Sitter paid on", sitter_payout_reference: "EFT reference", admin_notes: "Admin notes",
+    customer_id: "Customer", suburbs_covered: "Suburbs covered", services_offered: "Services", travel_km: "Travel km", has_transport: "Own transport",
+    availability: "Availability", experience: "Experience", about: "About", id_checked_at: "ID checked", references_checked_at: "References checked",
+    interviewed_at: "Interviewed", criminal_check_at: "Criminal check", show_on_site: "On the website", public_name: "Name shown",
+    public_blurb: "Short intro", photo_path: "Photo", user_id: "Portal login", bank_name: "Bank", account_holder: "Account holder",
+    account_number: "Account number", branch_code: "Branch code", account_type: "Account type", verified_at: "Bank details checked",
+    sitter_application_id: "Sitter", commission_pct: "Your commission %", price: "Price", name: "Name", body: "Message", active: "Active" };
+  var ACTOR = { admin: "An admin", sitter: "A sitter", user: "A logged-in user", website: "Website form", system: "System (Supabase or payments)" };
+  function fieldLabel(k) { return FIELD_LABELS[k] || cap(k.replace(/_/g, " ")); }
+  function recordName(t, r) {
+    if (!r) return "";
+    if (t === "sitter_bank_accounts") { var s = sitterById(r.sitter_application_id); return (s ? s.full_name + ": " : "") + (r.bank_name || ""); }
+    if (t === "checkins") { var b = state.bookings.filter(function (x) { return x.id === r.booking_request_id; })[0]; return b ? "for " + b.full_name : ""; }
+    return r.full_name || r.display_name || r.name || r.code || r.key || "";
+  }
+  function showVal(k, v) {
+    if (v == null || v === "") return "(empty)";
+    if (k === "account_number") return "••••" + String(v).slice(-4);
+    if (k === "matched_sitter_application_id" || k === "sitter_application_id") { var s = sitterById(v); return s ? s.full_name : "a sitter"; }
+    if (k === "customer_id") { var c = customerById(v); return c ? c.full_name : "a customer"; }
+    if (k === "suburb_slug" || k === "home_suburb_slug") return state.suburbs[v] || v;
+    if (k === "service_code") return serviceName(v);
+    if (k === "suburbs_covered" && Array.isArray(v)) return v.map(function (x) { return state.suburbs[x] || x; }).join(", ") || "(none)";
+    if (k === "services_offered" && Array.isArray(v)) return v.map(serviceName).join(", ") || "(none)";
+    if (k === "pets" && Array.isArray(v)) return v.map(function (p) { return [p.name, PET_TYPE[p.type] || p.type, p.age].filter(Boolean).join(" "); }).join("; ") || "(none)";
+    if (typeof v === "boolean") return v ? "Yes" : "No";
+    if (/_at$/.test(k) && typeof v === "string") return fmtDateTime(v);
+    if (Array.isArray(v)) return v.join(", ") || "(none)";
+    if (typeof v === "object") return JSON.stringify(v);
+    var t = String(v);
+    return t.length > 160 ? t.slice(0, 157) + "..." : t;
+  }
+  function historyEntry(e, compact, after) {
+    var row = e.new_row || e.old_row || {};
+    var verb = { insert: "added", update: "changed", "delete": "deleted", restore: "restored" }[e.action];
+    var name = recordName(e.table_name, row);
+    var tab = TABLE_TABS[e.table_name];
+    var exists = tab && state[tab].some(function (x) { return x.id === e.row_id; });
+    var nameEl = name ? (exists && !compact ? h("a", { href: "#", onclick: function (ev) { ev.preventDefault(); openDetail(tab, e.row_id); } }, name) : h("strong", { text: name })) : null;
+    var who = e.actor_email || ACTOR[e.actor_kind] || e.actor_kind;
+    var item = h("li", { class: "hist hist-" + e.action },
+      h("div", { class: "hist-head" },
+        h("span", { class: "hist-when", text: fmtDateTime(e.at) }), " ",
+        h("span", { class: "badge hist-badge", text: verb }), " ",
+        compact ? null : [h("span", { text: (TABLE_LABELS[e.table_name] || e.table_name) + " " }), nameEl],
+        h("span", { class: "muted", text: " by " + who })));
+    if (e.action === "update" && e.changed) {
+      item.appendChild(h("ul", { class: "hist-changes" }, e.changed.map(function (k) {
+        return h("li", null, h("b", { text: fieldLabel(k) + ": " }), h("span", { class: "hist-old", text: showVal(k, e.old_row[k]) }), " → ",
+          h("span", { text: showVal(k, e.new_row[k]) }));
+      })));
+    }
+    if (e.action === "delete") {
+      var msg = h("span", { class: "save-msg", role: "status" });
+      var btn = h("button", { class: "btn-small btn-ghost-dark", type: "button" }, "Restore");
+      btn.addEventListener("click", function () {
+        savedBy(btn, msg, function () {
+          return api("rpc/restore_deleted", { method: "POST", body: { p_audit_id: e.id } }).then(function (n) {
+            return loadAll().then(function () {
+              status(n ? "Restored " + n + (n === 1 ? " record." : " records.") : "Nothing to restore: it's already back.", "ok");
+              if (after) after();
+            });
+          });
+        });
+      });
+      item.appendChild(h("div", { class: "save-row" }, btn, msg));
+    }
+    return item;
+  }
+  function historyList(rows, compact, after) {
+    if (!rows.length) return h("p", { class: "muted", text: "No changes recorded yet." });
+    return h("ul", { class: "hist-list" }, rows.map(function (e) { return historyEntry(e, compact, after); }));
+  }
+  // History of one record, loaded when opened.
+  function historyBox(table, id) {
+    var body = h("div", null, h("p", { class: "muted", text: "Loading..." }));
+    var d = h("details", { class: "edit-section" }, h("summary", { text: "Change history" }), body);
+    var loaded = false;
+    d.addEventListener("toggle", function () {
+      if (!d.open || loaded) return; loaded = true;
+      api("audit_log?select=*&table_name=eq." + table + "&row_id=eq." + encodeURIComponent(id) + "&order=at.desc&limit=200").then(function (rows) {
+        body.textContent = ""; body.appendChild(historyList(rows, true));
+      }).catch(function () { body.textContent = "The history isn't set up yet. Run the audit trail SQL file in Supabase."; });
+    });
+    return d;
+  }
+  var HIST_FILTERS = [["", "Everything"], ["customers", "Customers"], ["booking_requests", "Bookings"], ["sitter_applications", "Sitters"],
+    ["sitter_bank_accounts", "Bank details"], ["delete", "Deleted"], ["settings", "Settings"]];
+  var histFilter = "";
+  function historyView() {
+    var wrap = h("div", { class: "rates" });
+    var chips = h("div", { class: "chips" });
+    var list = h("div", null, h("p", { class: "muted", text: "Loading..." }));
+    HIST_FILTERS.forEach(function (f) {
+      chips.appendChild(h("button", { class: "chip", type: "button", "aria-pressed": String(histFilter === f[0]), onclick: function () { histFilter = f[0]; renderList(); } }, f[1]));
+    });
+    wrap.appendChild(h("div", { class: "panel" }, h("h2", { class: "rates-h", text: "History" }),
+      h("p", { text: "Every add, change and delete to customers, bookings, sitters, bank details and settings, with who did it and the old and new values. Nobody can edit or delete this history. Deleted records can be restored with everything deleted along with them." }),
+      chips));
+    wrap.appendChild(list);
+    var q = "audit_log?select=*&order=at.desc&limit=300";
+    if (histFilter === "delete") q += "&action=eq.delete";
+    else if (histFilter === "settings") q += "&table_name=in.(rate_settings,service_types,price_extras,message_templates,profiles)";
+    else if (histFilter) q += "&table_name=eq." + histFilter;
+    api(q).then(function (rows) {
+      list.textContent = ""; list.appendChild(historyList(rows, false, renderList));
+    }).catch(function () {
+      list.textContent = "";
+      list.appendChild(h("p", { class: "panel", text: "The history isn't set up yet. Run the audit trail SQL file in the Supabase SQL Editor, then press Refresh. Changes are recorded from then on." }));
+    });
+    return wrap;
+  }
+
   // ---------------------------------------------------------------- WhatsApp messages
   // Ready-written messages (js/wa-templates.js, with the admin's own wording
   // from the WhatsApp tab). Buttons open WhatsApp with the text filled in;

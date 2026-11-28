@@ -233,6 +233,21 @@ The **Statistics** tab in the dashboard shows, for the last 3, 6 or 12 months or
 
 It's worked out from the data already in the dashboard, so it needs no setup. Revenue counts the quoted price of paid bookings, in the month the owner paid.
 
+## Editing records and the history (audit trail)
+
+In the dashboard you can add, edit and delete:
+- **Bookings:** "+ New booking" for phone or WhatsApp bookings. In a booking, open **Edit the request** to change the owner's details, dates, address, pets (add, remove or rename) and vet.
+- **Sitters:** "+ Add sitter" for someone who applied another way. In a sitter, open **Edit their details** for contact details, address, areas, services and pets. Bank details can be added or edited by the admin too; saving marks them as not checked.
+- **Customers:** "+ Add customer", and edit name, email, phone and notes.
+
+Each record has a **Delete** button at the bottom, which asks first, and a **Change history** section.
+
+The **History** tab shows every add, change and delete, with the date and time, who did it (their login email, "Website form", or "System" for the SQL editor and payment updates), and each changed field's old and new value. The database records this itself, so nothing can skip it, and nobody can edit or delete the history. Only admins can see it.
+
+**Undoing a delete:** on the History tab, press **Restore** on the deleted record. Everything deleted with it comes back too, such as a sitter's bank details and check-ins, and the links to bookings are put back. One exception: a restored booking gets a new payment link.
+
+Setup: run `supabase/migrations/20261128j_audit_trail.sql` once. Changes are recorded from then on.
+
 ## Phone apps (admin and sitter)
 
 The admin dashboard and the sitter portal can be installed on a phone like an app, with their own icon, full screen and no browser bar. They're the same pages as the website, so every change to the site reaches the apps straight away. There's nothing to download from an app store.
