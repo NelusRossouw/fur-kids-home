@@ -144,6 +144,7 @@
     if (s) authFetch("logout", null, "POST", s.access_token).catch(function () {});
     $("who").textContent = "";
     $("signout").classList.add("hidden");
+    $("reload").classList.add("hidden");
     show("view-login");
   }
   function rpc(name, args, retried) {
@@ -187,6 +188,12 @@
     $("forgot-form").addEventListener("submit", onForgot);
     $("setpw-form").addEventListener("submit", onSetPassword);
     $("signout").addEventListener("click", signOut);
+    // Refresh reloads the whole page: the newest bookings and the newest version of
+    // the portal. Installed apps have no pull-down-to-refresh, so this is the way.
+    $("reload").addEventListener("click", function () {
+      if (typing() && !window.confirm("You have a check-in note or rating that isn't saved yet. Refresh anyway?")) return;
+      location.reload();
+    });
     $("show-forgot").addEventListener("click", function (e) {
       e.preventDefault(); $("forgot-email").value = $("login-email").value; show("view-forgot");
     });
@@ -297,6 +304,7 @@
       var who = (s.user && s.user.email) || "";
       $("who").textContent = who;
       $("signout").classList.remove("hidden");
+      $("reload").classList.remove("hidden");
       return rpc("claim_sitter_profile");
     }).then(function (rows) {
       if (!rows || !rows.length) { show("view-notlinked"); return; }

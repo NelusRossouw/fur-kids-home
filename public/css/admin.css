@@ -269,3 +269,10 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .id-docs figure { margin: 0; }
 .id-docs img { max-width: 260px; max-height: 180px; border-radius: 8px; border: 1px solid #ddd; cursor: zoom-in; display: block; }
 .id-docs figcaption { font-size: .85rem; color: #666; }
+.admin-bar .btn-small { white-space: nowrap; }
+.update-bar { z-index: 51; }
+.admin-bar .brand { flex-shrink: 0; }
+@media (max-width: 460px) {
+  .sitter-portal .admin-bar .brand img { width: 110px; }
+  .sitter-portal .admin-tag { display: none; }
+}
