@@ -131,18 +131,46 @@
       body: JSON.stringify(body)
     }).then(function (r) {
       return r.json().then(function (j) {
-        if (!r.ok) throw new Error(j.error_description || j.msg || j.message || "Sign in failed");
+        if (!r.ok) {
+          var err = new Error(j.error_description || j.msg || j.message || "Sign in failed");
+          err.status = r.status; // the server answered: not just a dropped connection
+          throw err;
+        }
         j.expires_at = j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600);
         return j;
       });
-    });
+    }, function () { throw new Error(OFFLINE); });
   }
-  function ensureFresh() {
+  // Keeps the admin signed in: the sign-in renews itself in the background and is
+  // only dropped when Supabase says it's no longer valid (not when the internet
+  // drops for a moment). Other open admin tabs share the newest sign-in.
+  var OFFLINE = "Couldn't reach the server. Check your internet connection and try again.";
+  var renewing = null;
+  function adoptStored() {
+    var st = loadSession(), cur = state.session;
+    if (st && st.refresh_token && (!cur || (st.refresh_token !== cur.refresh_token && st.expires_at >= cur.expires_at))) {
+      if (cur && cur.user && !st.user) st.user = cur.user;
+      state.session = st;
+    }
+  }
+  function ensureFresh(force) {
+    adoptStored();
     var s = state.session;
     if (!s) return Promise.reject(new Error("Signed out"));
-    if (s.expires_at - 60 > Date.now() / 1000) return Promise.resolve(s);
-    return authCall("refresh_token", { refresh_token: s.refresh_token }).then(function (n) { saveSession(n); return n; },
-      function (e) { saveSession(null); throw e; });
+    if (!force && s.expires_at - 300 > Date.now() / 1000) return Promise.resolve(s);
+    if (renewing) return renewing;
+    var used = s.refresh_token, user = s.user;
+    renewing = authCall("refresh_token", { refresh_token: used }).then(function (n) {
+      if (!n.user) n.user = user;
+      saveSession(n); renewing = null; return n;
+    }, function (e) {
+      renewing = null;
+      adoptStored(); // another tab may have just renewed it
+      if (state.session && state.session.refresh_token !== used) return state.session;
+      if (e.status) saveSession(null); // Supabase turned it down: sign in again
+      throw e;
+    });
+    return renewing;
   }
   function signOut() {
     var s = state.session;
@@ -154,13 +182,15 @@
   }
 
   // ---------------------------------------------------------------- REST
-  function api(path, opts) {
+  function api(path, opts, retried) {
     opts = opts || {};
-    return ensureFresh().then(function (s) {
+    return ensureFresh(retried).then(function (s) {
       var headers = { apikey: KEY, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" };
       if (opts.prefer) headers.Prefer = opts.prefer;
-      return fetch(URL_ + "/rest/v1/" + path, { method: opts.method || "GET", headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+      return fetch(URL_ + "/rest/v1/" + path, { method: opts.method || "GET", headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined })
+        .catch(function () { throw new Error(OFFLINE); });
     }).then(function (r) {
+      if (r.status === 401 && !retried) return api(path, opts, true); // renew once and try again
       if (r.status === 401) { signOut(); throw new Error("Your sign-in expired. Please sign in again."); }
       return r.text().then(function (t) {
         var j = t ? JSON.parse(t) : null;
@@ -191,6 +221,9 @@
     });
     var s = loadSession();
     if (s && s.refresh_token) { state.session = s; afterLogin(); } else show("view-login");
+    window.addEventListener("storage", function (e) {
+      if (e.key === SESSION_KEY && !e.newValue && state.session) signOut(); // signed out in another tab
+    });
   }
 
   function onLogin(e) {
@@ -216,6 +249,11 @@
         return loadAll();
       });
     }).catch(function (err) {
+      if (state.session && err.message === OFFLINE) {
+        // Still signed in, just no connection: try again when it's back.
+        window.addEventListener("online", afterLogin, { once: true });
+        err = new Error(OFFLINE + " You're still signed in: this page carries on once you're back online.");
+      }
       show("view-login");
       var st = $("login-status");
       st.textContent = err.message; st.classList.add("show");

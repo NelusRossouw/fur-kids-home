@@ -93,10 +93,14 @@
       .then(function (r) {
         return r.text().then(function (t) {
           var j = t ? JSON.parse(t) : {};
-          if (!r.ok) throw new Error(j.error_description || j.msg || j.message || "Something went wrong");
+          if (!r.ok) {
+            var err = new Error(j.error_description || j.msg || j.message || "Something went wrong");
+            err.status = r.status; // the server answered: not just a dropped connection
+            throw err;
+          }
           return j;
         });
-      });
+      }, function () { throw new Error(OFFLINE); });
   }
   function token(grant, body) {
     return authFetch("token?grant_type=" + grant, body).then(function (j) {
@@ -104,11 +108,35 @@
       return j;
     });
   }
-  function fresh() {
+  // Keeps the sitter signed in: the sign-in renews itself in the background and is
+  // only dropped when Supabase says it's no longer valid (not when the phone is
+  // offline for a moment). Other open tabs share the newest sign-in.
+  var OFFLINE = "Couldn't reach the server. Check your internet connection and try again.";
+  var renewing = null;
+  function adoptStored() {
+    var st = load();
+    if (st && st.refresh_token && (!session || (st.refresh_token !== session.refresh_token && st.expires_at >= session.expires_at))) {
+      if (session && session.user && !st.user) st.user = session.user;
+      session = st;
+    }
+  }
+  function fresh(force) {
+    adoptStored();
     if (!session) return Promise.reject(new Error("Signed out"));
-    if (session.expires_at - 60 > Date.now() / 1000) return Promise.resolve(session);
-    return token("refresh_token", { refresh_token: session.refresh_token })
-      .then(function (s) { save(s); return s; }, function (e) { save(null); throw e; });
+    if (!force && session.expires_at - 300 > Date.now() / 1000) return Promise.resolve(session);
+    if (renewing) return renewing;
+    var used = session.refresh_token, user = session.user;
+    renewing = token("refresh_token", { refresh_token: used }).then(function (s) {
+      if (!s.user) s.user = user;
+      save(s); renewing = null; return s;
+    }, function (e) {
+      renewing = null;
+      adoptStored(); // another tab may have just renewed it
+      if (session && session.refresh_token !== used) return session;
+      if (e.status) save(null); // Supabase turned it down: sign in again
+      throw e;
+    });
+    return renewing;
   }
   function signOut() {
     var s = session;
@@ -118,14 +146,15 @@
     $("signout").classList.add("hidden");
     show("view-login");
   }
-  function rpc(name, args) {
-    return fresh().then(function (s) {
+  function rpc(name, args, retried) {
+    return fresh(retried).then(function (s) {
       return fetch(URL_ + "/rest/v1/rpc/" + name, {
         method: "POST",
         headers: { apikey: KEY, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" },
         body: JSON.stringify(args || {})
-      });
+      }).catch(function () { throw new Error(OFFLINE); });
     }).then(function (r) {
+      if (r.status === 401 && !retried) return rpc(name, args, true); // renew once and try again
       if (r.status === 401) { signOut(); throw new Error("Please sign in again."); }
       return r.text().then(function (t) {
         var j = t ? JSON.parse(t) : null;
@@ -182,6 +211,44 @@
     }
     var s = load();
     if (s && s.refresh_token) { session = s; afterLogin(); } else show("view-login");
+    watch();
+  }
+
+  // ---------------------------------------------------------------- staying up to date
+  // The list reloads by itself when the sitter comes back to the page and every
+  // minute while it's open, so a booking the admin confirms shows without a reload.
+  // It never redraws while the sitter is typing a check-in note or rating.
+  var lastLoad = 0;
+  function appOpen() { return !!session && !$("view-app").classList.contains("hidden"); }
+  function typing() {
+    var lists = [$("list-now"), $("list-past")];
+    var a = document.activeElement;
+    return lists.some(function (box) {
+      if (!box) return false;
+      if (a && box.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) return true;
+      return Array.prototype.some.call(box.querySelectorAll("textarea, input[type=file], input[type=radio]"), function (el) {
+        return el.type === "radio" ? el.checked && !el.defaultChecked : !!el.value;
+      }) || !!box.querySelector("button:disabled");
+    });
+  }
+  function quietRefresh() {
+    if (!appOpen() || document.visibilityState === "hidden" || Date.now() - lastLoad < 20000) return;
+    lastLoad = Date.now();
+    rpc("my_sittings").then(function (rows) {
+      rows = rows || [];
+      if (JSON.stringify(rows) === JSON.stringify(sittings) || typing()) return;
+      sittings = rows;
+      render();
+    }).catch(function () { /* try again next time */ });
+  }
+  function watch() {
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") quietRefresh(); });
+    window.addEventListener("focus", quietRefresh);
+    window.addEventListener("online", quietRefresh);
+    setInterval(quietRefresh, 60000);
+    window.addEventListener("storage", function (e) {
+      if (e.key === SESSION_KEY && !e.newValue && session) signOut(); // signed out in another tab
+    });
   }
 
   function busy(btn, on, label) {
@@ -244,6 +311,7 @@
       return refresh();
     }).catch(function (err) {
       if (!session) { show("view-login"); setStatus("login-status", err.message, "error"); return; }
+      if (err.message === OFFLINE) window.addEventListener("online", afterLogin, { once: true });
       show("view-app");
       setStatus("app-status", err.message, "error");
     });
@@ -260,6 +328,7 @@
 
   function refresh() {
     setStatus("app-status", "Loading your sittings...", "info");
+    lastLoad = Date.now();
     return rpc("my_sittings").then(function (rows) {
       sittings = rows || [];
       setStatus("app-status", "");
