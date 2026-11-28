@@ -233,6 +233,18 @@ The **Statistics** tab in the dashboard shows, for the last 3, 6 or 12 months or
 
 It's worked out from the data already in the dashboard, so it needs no setup. Revenue counts the quoted price of paid bookings, in the month the owner paid.
 
+## Phone apps (admin and sitter)
+
+The admin dashboard and the sitter portal can be installed on a phone like an app, with their own icon, full screen and no browser bar. They're the same pages as the website, so every change to the site reaches the apps straight away. There's nothing to download from an app store.
+
+- **Android (Chrome):** open `/admin/` or `/sitter/`. An "Install" bar appears at the bottom; or use the browser menu > **Install app** (or **Add to Home screen**).
+- **iPhone (Safari):** open the page, tap **Share** (the square with an arrow), then **Add to Home Screen**. A bar on the page explains this too.
+- On a computer (Chrome or Edge) there's an install icon in the address bar.
+
+After installing, sign in once in the app. (On iPhone the app keeps its own login, separate from Safari.) Invite and password-reset emails open in the browser: set the password there, then sign in in the app.
+
+Camera check-ins work the same in the app. Without a connection, the app still opens and shows an offline notice, but loading bookings and saving need signal. Logins, bookings, photos and other data are never stored by the app (`public/admin/sw.js`, `public/sitter/sw.js`): only the site's own pages, styles and scripts are kept for opening offline.
+
 ## WhatsApp messages
 
 Ready-written WhatsApp messages, filled in from the booking. A button opens WhatsApp (on your phone or WhatsApp Web) with the message ready; you check it, change it if you like, and press send. Nothing is sent automatically, and it costs nothing.
