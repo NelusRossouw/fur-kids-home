@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Sitter portal | Fur Kids Home Sitters</title>
+<meta name="theme-color" content="#17496B">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body class="admin sitter-portal">
+<header class="admin-bar">
+  <div class="admin-wrap admin-bar-inner">
+    <a class="brand" href="/sitter/"><img src="/img/fur-kids-logo-white.svg" alt="Fur Kids Home Sitters" width="565" height="200"></a>
+    <span class="admin-tag">Sitters</span>
+    <span class="grow"></span>
+    <span id="who" class="who"></span>
+    <button id="signout" class="btn-small btn-ghost hidden" type="button">Sign out</button>
+  </div>
+</header>
+
+<main id="main" class="admin-wrap">
+  <section id="view-noconfig" class="panel narrow hidden">
+    <h1>Sitter portal</h1>
+    <p>The portal isn't connected on this copy of the site.</p>
+  </section>
+
+  <section id="view-login" class="panel narrow hidden">
+    <h1>Sitter sign in</h1>
+    <p class="muted">For approved Fur Kids Home sitters. New here? Use the link in your invite email to set your password.</p>
+    <form id="login-form" novalidate>
+      <div class="field">
+        <label for="login-email">Email</label>
+        <input id="login-email" type="email" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-blue btn-block" type="submit">Sign in</button>
+      <p id="login-status" class="form-status error" role="alert"></p>
+    </form>
+    <p class="small" style="margin-top:14px"><a href="#" id="show-forgot">Forgot your password?</a></p>
+  </section>
+
+  <section id="view-forgot" class="panel narrow hidden">
+    <h1>Reset your password</h1>
+    <p class="muted">Enter the email you applied with and we'll send you a link to set a new password.</p>
+    <form id="forgot-form" novalidate>
+      <div class="field">
+        <label for="forgot-email">Email</label>
+        <input id="forgot-email" type="email" autocomplete="username" required>
+      </div>
+      <button class="btn btn-blue btn-block" type="submit">Send reset link</button>
+      <p id="forgot-status" class="form-status" role="status"></p>
+    </form>
+    <p class="small" style="margin-top:14px"><a href="#" class="back-to-login">Back to sign in</a></p>
+  </section>
+
+  <section id="view-setpw" class="panel narrow hidden">
+    <h1>Set your password</h1>
+    <p class="muted">Choose a password for the sitter portal. At least 8 characters.</p>
+    <form id="setpw-form" novalidate>
+      <div class="field">
+        <label for="new-password">New password</label>
+        <input id="new-password" type="password" autocomplete="new-password" minlength="8" required>
+      </div>
+      <div class="field">
+        <label for="new-password2">Type it again</label>
+        <input id="new-password2" type="password" autocomplete="new-password" minlength="8" required>
+      </div>
+      <button class="btn btn-blue btn-block" type="submit">Save password</button>
+      <p id="setpw-status" class="form-status error" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="view-notlinked" class="panel narrow hidden">
+    <h1>Almost there</h1>
+    <p>You're signed in, but we couldn't find an approved sitter application for this email. If you've just been approved, please contact us and we'll sort it out.</p>
+    <p><a class="btn btn-outline" href="/contact.html">Contact us</a></p>
+  </section>
+
+  <section id="view-app" class="hidden">
+    <div class="portal-hello">
+      <span id="me-avatar" class="sitter-avatar"></span>
+      <div>
+        <h1 id="me-name">Hello</h1>
+        <p class="muted">Your sittings, pet details and check-ins.</p>
+      </div>
+    </div>
+    <p id="app-status" class="form-status" role="status"></p>
+    <h2 class="portal-h">Current and upcoming</h2>
+    <div id="list-now" class="list"></div>
+    <h2 class="portal-h">Past</h2>
+    <div id="list-past" class="list"></div>
+  </section>
+</main>
+
+<script src="/js/config.js"></script>
+<script src="/js/settings.js"></script>
+<script src="/js/photos.js"></script>
+<script src="/js/sitter-portal.js"></script>
+</body>
+</html>

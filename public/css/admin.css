@@ -144,3 +144,23 @@ input[type="password"]:focus, input[type="search"]:focus { border-color: var(--b
 .dist-table tr.current td { background: #EEF4F8; }
 .dist-table .btn-small { min-height: 34px; padding: 4px 12px; }
 .small { font-size: .9rem; }
+
+/* ---------- Sitter portal ---------- */
+.portal-hello { display: flex; gap: 14px; align-items: center; margin: 24px 0 8px; }
+.portal-hello h1 { font-size: 1.8rem; margin: 0; }
+.portal-hello p { margin: 0; }
+.portal-hello .sitter-avatar { flex: 0 0 64px; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  background: #FDE6CF; color: var(--ember); font: 600 1.6rem var(--font-head); overflow: hidden; }
+.portal-hello .sitter-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.portal-h { font-size: 1.3rem; margin: 26px 0 10px; }
+.sitting { margin: 0; padding: 18px 16px; }
+.sitting h3 { margin: 0 0 2px; font-size: 1.2rem; }
+.sitting h4 { font-size: 1.02rem; margin: 18px 0 8px; color: var(--blue); }
+.sitting-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.sitting-head p { margin: 0; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+span.thumb { display: grid; place-items: center; overflow: hidden; }
+.checkin-list { display: grid; gap: 10px; }
+.checkin { display: flex; gap: 12px; align-items: flex-start; }
+.checkin-form h4 { margin-top: 0; }
+.checkin-form textarea { min-height: 80px; }

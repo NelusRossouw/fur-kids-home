@@ -3,12 +3,16 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
-  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(self)
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co https://api.geoapify.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 
 /js/config.js
   Cache-Control: no-cache
 
 /admin/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/sitter/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store

@@ -23,6 +23,7 @@ public/                 The website itself (this is what gets hosted)
   privacy.html          POPIA privacy notice (placeholder, needs review)
   404.html              Page not found
   admin/index.html      Private admin dashboard (sign-in only, not linked from the site)
+  sitter/index.html     Sitter portal: approved sitters see their bookings and check in
   css/styles.css        All styles and brand colours
   js/settings.js        WhatsApp number, emails, social links  <- edit this
   js/site.js            Menu, WhatsApp/email links
@@ -32,6 +33,7 @@ public/                 The website itself (this is what gets hosted)
   js/address.js         Address lookup on the booking and sitter forms (Geoapify)
   js/pets.js            Pet list (name, type, age, photo) on the booking form
   js/photos.js          Shrinks and uploads photos to private storage
+  js/sitter-portal.js   The sitter portal
   js/config.example.js  Example of the generated Supabase config
   img/                  Logos and the social sharing image
   _headers              Security headers (Cloudflare Pages / Netlify)
@@ -39,6 +41,7 @@ scripts/build-config.mjs  Writes js/config.js from the host's environment variab
 supabase/schema.sql       Database tables and security rules
 supabase/migrations/      Changes to apply to the live project, in date order
 supabase/make-admin.sql   Gives your login access to the admin dashboard
+supabase/functions/       Edge Functions (notify-checkin: check-in emails via Resend)
 ```
 
 ## Everyday changes
@@ -148,6 +151,31 @@ owner a ready-written message with your review link.
 Security: the page uses the same public key as the forms. What protects the data is Row Level
 Security: only a login marked `admin` in `profiles` can read or change anything. The page is
 hidden from search engines and never cached.
+
+## Sitter portal
+
+Approved sitters sign in at `/sitter/` to see the bookings you've assigned them. The address,
+owner's number, pets (with photos), care notes and vet appear once the booking is **paid**. At
+each visit they tap **Check in**: the time, their phone's location (if they allow it), a photo
+and a note are saved, and show on the booking in your admin with how far from the house they were.
+
+**One-time setup** (Supabase > Authentication > URL Configuration):
+- Site URL: `https://furkidshome.co.za` (or `https://fur-kids-home.pages.dev` until the domain is live)
+- Redirect URLs: add `https://fur-kids-home.pages.dev/sitter/` and `https://furkidshome.co.za/sitter/`
+
+**Giving a sitter a login:** approve them in the admin, then in Supabase go to **Authentication >
+Users > Invite user** and enter the email from their application. They get an email, set a
+password, and their login links to their application automatically. If they forget their
+password, they use "Forgot your password?" on the portal. (Supabase's built-in emails are limited
+to a few an hour on the free plan; that's plenty for invites.)
+
+**Check-in emails** to you and the owner are built (`supabase/functions/notify-checkin`) but stay
+off until email is set up:
+1. Create a free account at https://resend.com and add the domain `furkidshome.co.za`; add the DNS
+   records it shows at Vox. Create an API key.
+2. Supabase > Edge Functions: deploy `notify-checkin` (or ask Claude), then under **Secrets** add
+   `RESEND_API_KEY`, `NOTIFY_FROM` = `Fur Kids Home Sitters <bookings@furkidshome.co.za>` and
+   `ADMIN_EMAIL` = `bookings@furkidshome.co.za`.
 
 ## Keys and secrets
 
