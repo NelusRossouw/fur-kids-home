@@ -523,8 +523,8 @@
         wa ? h("a", { class: "btn-small btn-wa", href: "https://wa.me/" + wa, target: "_blank", rel: "noopener" }, "WhatsApp " + s.first_name) : null));
   }
 
-  function placeText(m) {
-    if (m == null) return "No location shared";
+  function placeText(m, located) {
+    if (m == null) return located ? "Location shared" : "No location shared";
     if (m <= 150) return "At your home";
     return (m < 1000 ? m + " m" : (m / 1000).toFixed(1) + " km") + " from your home";
   }
@@ -551,7 +551,7 @@
         photo = h("span", { class: "checkin-photo" }, "Loading photo...");
         loadPhoto("visit-photos", ci.photo_path, photo, null, "Check-in photo from " + who);
       }
-      var place = placeText(ci.distance_m);
+      var place = placeText(ci.distance_m, ci.located);
       list.appendChild(h("li", { class: "timeline-item" + (newIds[ci.id] ? " is-new" : "") },
         h("div", { class: "timeline-head" },
           h("strong", { text: fmtClock(ci.created_at) }),

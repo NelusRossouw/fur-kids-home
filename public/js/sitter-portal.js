@@ -579,7 +579,8 @@
         if (ci.photo_path) { thumb = h("span", { class: "thumb" }); loadPhoto("visit-photos", ci.photo_path, thumb, "check-in"); }
         return h("div", { class: "checkin" }, thumb,
           h("div", null, h("strong", { text: fmtTime(ci.created_at) }), " ", h("span", { class: "badge", text: KINDS[ci.kind] || KINDS.visit }),
-            ci.kind === "late" ? null : ci.distance_m != null ? h("span", { class: "muted", text: " · " + distText(ci.distance_m) }) : h("span", { class: "muted", text: " · no location" }),
+            ci.kind === "late" ? null : ci.distance_m != null ? h("span", { class: "muted", text: " · " + distText(ci.distance_m) })
+              : h("span", { class: "muted", text: ci.located ? " · location shared" : " · no location" }),
             ci.note ? h("div", { text: ci.note }) : null));
       })));
     }
@@ -645,6 +646,11 @@
     return m < 1000 ? m + " m from the house" : (m / 1000).toFixed(1) + " km from the house";
   }
 
+  // How to switch location on, for the warning in the update box.
+  var LOCATION_HELP = "To switch it on: on an iPhone, open Settings > Privacy & Security > Location Services, make sure it's on, " +
+    "then tap Safari Websites and choose While Using the App (and turn on Precise Location). On Android, open Chrome, tap the " +
+    "three dots > Settings > Site settings > Location, and allow this site. Then try again.";
+
   function getLocation() {
     return new Promise(function (resolve) {
       if (!navigator.geolocation) { resolve(null); return; }
@@ -688,7 +694,8 @@
       cam, h("label", { for: cam.id, class: "btn-small btn-solid" }, "Take photo"),
       gal, h("label", { for: gal.id, class: "btn-small btn-ghost-dark" }, "Choose from gallery"),
       clear);
-    var msg = h("p", { class: "save-msg" + (flash[b.id] ? " ok" : ""), role: "status", text: flash[b.id] || "" });
+    var bad = flash[b.id] && flash[b.id].indexOf(LOCATION_HELP) !== -1;
+    var msg = h("p", { class: "save-msg" + (flash[b.id] ? (bad ? " err" : " ok") : ""), role: "status", text: flash[b.id] || "" });
     delete flash[b.id];
     var btn = h("button", { class: "btn btn-primary btn-block", type: "submit" }, "Send photo and note");
     var quick = QUICK.map(function (q) {
@@ -697,9 +704,18 @@
       return qb;
     });
     var all = quick.concat([btn]);
+    // Warn straight away if the phone is set to never share location.
+    var locWarn = h("p", { class: "save-msg err", hidden: true, text: "Your phone isn't sharing your location, so the owner can't see you were at the house. " + LOCATION_HELP });
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: "geolocation" }).then(function (st) {
+        function upd() { locWarn.hidden = st.state !== "denied"; }
+        upd(); st.onchange = upd;
+      }).catch(function () {});
+    }
     var form = h("form", { class: "edit-box checkin-form" },
       h("h4", { text: "Update the owner" }),
       h("p", { class: "muted small", text: "Tap a button and the owner and Fur Kids see it in their portal straight away, with the time. No WhatsApp is sent. A photo or note you've added below goes with it." }),
+      locWarn,
       h("div", { class: "status-grid" }, quick),
       h("div", { class: "field" }, h("span", { class: "field-label", text: "Photo (recommended)" }), photoRow, pnote, preview),
       h("div", { class: "field" }, h("label", { text: "Note" }), note),
@@ -731,7 +747,7 @@
         notify(id);
         note.value = ""; clearPhoto();
         flash[b.id] = "\u201c" + KINDS[k] + "\u201d sent at " + new Date().toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" }) +
-          (loc || k === "late" ? ". The owner can see it in their portal." : " (without location: allow location next time so the owner can see you were there).");
+          (loc || k === "late" ? ". The owner can see it in their portal." : ", but without your location. " + LOCATION_HELP);
         return refresh();
       }).catch(function (err) {
         msg.className = "save-msg err"; msg.textContent = err.message;
