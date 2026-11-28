@@ -94,6 +94,13 @@
       </fieldset>
       <fieldset>
         <legend>Where you are</legend>
+        <div class="field addr-field">
+          <label for="street_address">Your home address <span class="req">*</span></label>
+          <span class="hint" id="street_address_hint">Start typing and pick your address from the list. We use it only to match you with nearby bookings. It's never shown on the website or to owners.</span>
+          <input type="text" id="street_address" name="street_address" required maxlength="200" data-label="Address" autocomplete="street-address" aria-describedby="street_address_hint" data-address-lookup="home">
+          <input type="hidden" name="address_lat" data-type="float">
+          <input type="hidden" name="address_lon" data-type="float">
+        </div>
         <div class="field">
         <label for="home_suburb_slug">Suburb you live in <span class="req">*</span></label>
         <select id="home_suburb_slug" name="home_suburb_slug" data-label="Suburb you live in" required>
@@ -109,6 +116,18 @@
         <div class="field">
           <span class="label">Which suburbs can you cover? <span class="req">*</span></span>
           <div class="options cols-2" data-required-group="suburbs_covered" data-required-message="Choose at least one suburb you can cover."><label class="option compact"><input type="checkbox" name="suburbs_covered" value="walmer" data-type="array" data-label="Suburbs covered"> Walmer</label><label class="option compact"><input type="checkbox" name="suburbs_covered" value="summerstrand" data-type="array" data-label="Suburbs covered"> Summerstrand</label><label class="option compact"><input type="checkbox" name="suburbs_covered" value="mill-park" data-type="array" data-label="Suburbs covered"> Mill Park</label><label class="option compact"><input type="checkbox" name="suburbs_covered" value="lovemore-heights" data-type="array" data-label="Suburbs covered"> Lovemore Heights</label><label class="option compact"><input type="checkbox" name="suburbs_covered" value="sunridge-park" data-type="array" data-label="Suburbs covered"> Sunridge Park</label><label class="option compact"><input type="checkbox" name="suburbs_covered" value="charlo" data-type="array" data-label="Suburbs covered"> Charlo</label></div>
+        </div>
+        <div class="field">
+          <label for="travel_km">How far will you travel for a sitting? <span class="req">*</span></label>
+          <select id="travel_km" name="travel_km" required data-type="int" data-label="Will travel" style="max-width:280px">
+            <option value="">Choose a distance</option>
+            <option value="3">Up to 3 km (my area only)</option>
+            <option value="5">Up to 5 km</option>
+            <option value="10">Up to 10 km</option>
+            <option value="15">Up to 15 km</option>
+            <option value="20">Up to 20 km</option>
+            <option value="30">Up to 30 km</option>
+          </select>
         </div>
         <label class="consent"><input type="checkbox" name="has_transport" data-type="bool" data-label="Own transport"> <span>I have my own transport</span></label>
       </fieldset>
@@ -138,6 +157,14 @@
           <label for="about">Tell owners a little about yourself</label>
           <textarea id="about" name="about" maxlength="2000" data-label="About"></textarea>
         </div>
+        <div class="field">
+          <label for="sitter_photo">A clear photo of you <span class="req">*</span></label>
+          <span class="hint">Just your face, smiling, in good light. Owners like to see who's coming.</span>
+          <input type="file" id="sitter_photo" required accept="image/jpeg,image/png,image/webp,image/heic,image/heif" data-photo-upload="sitter-photos">
+          <span class="hint pet-photo-note" id="sitter_photo_note" aria-live="polite"></span>
+          <img class="pet-preview" id="sitter_photo_preview" alt="" hidden>
+        </div>
+        <label class="consent"><input type="checkbox" name="website_consent" data-type="bool" data-label="OK to show on website"> <span>Once I'm approved, you may show my photo, first name and a short intro on the Fur Kids Home Sitters website and social media.</span></label>
         <div class="field">
           <label for="how_heard_s">How did you hear about us?</label>
           <select id="how_heard_s" name="how_heard" data-label="Heard via">
@@ -205,6 +232,8 @@
 <script src="/js/settings.js" defer></script>
 <script src="/js/config.js" defer></script>
 <script src="/js/forms.js" defer></script>
+<script src="/js/photos.js" defer></script>
+<script src="/js/address.js" defer></script>
 <script src="/js/site.js" defer></script>
 </body>
 </html>

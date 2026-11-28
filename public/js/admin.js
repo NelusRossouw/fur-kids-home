@@ -245,10 +245,67 @@
   function payoutOwed(b) { return b.sitter_payout != null && !b.sitter_paid_at && (b.status === "paid" || b.status === "completed"); }
   function sitterById(id) { return state.sitters.filter(function (s) { return s.id === id; })[0]; }
   function approvedSitters() { return state.sitters.filter(function (s) { return s.status === "approved"; }); }
+  // Straight-line distance in km between two map points (null if either is missing).
+  function distanceKm(aLat, aLon, bLat, bLon) {
+    if (aLat == null || aLon == null || bLat == null || bLon == null) return null;
+    var R = 6371, toRad = Math.PI / 180;
+    var dLat = (bLat - aLat) * toRad, dLon = (bLon - aLon) * toRad;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(aLat * toRad) * Math.cos(bLat * toRad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  function sitterDistance(s, b) {
+    return distanceKm(Number(s.address_lat), Number(s.address_lon), Number(b.address_lat), Number(b.address_lon));
+  }
+  function fmtKm(d) { return d == null ? "" : (d < 10 ? d.toFixed(1) : Math.round(d)) + " km"; }
+  // A good fit offers the service and either lives within their travel distance
+  // of the owner's address, or covers the owner's suburb.
   function sitterFits(s, b) {
-    var area = b.suburb_slug && (s.suburbs_covered || []).indexOf(b.suburb_slug) !== -1;
     var svc = (s.services_offered || []).indexOf(b.service_code) !== -1;
-    return area && svc;
+    if (!svc) return false;
+    var d = b.address_lat != null && s.address_lat != null ? sitterDistance(s, b) : null;
+    if (d != null && s.travel_km) return d <= s.travel_km;
+    return !!(b.suburb_slug && (s.suburbs_covered || []).indexOf(b.suburb_slug) !== -1);
+  }
+
+  // Private photos: short-lived signed links, fetched with the admin's login.
+  var signed = {};
+  function signedUrl(bucket, path) {
+    var k = bucket + "/" + path;
+    if (signed[k]) return signed[k];
+    signed[k] = ensureFresh().then(function (sess) {
+      return fetch(URL_ + "/storage/v1/object/sign/" + bucket + "/" + path.split("/").map(encodeURIComponent).join("/"), {
+        method: "POST",
+        headers: { apikey: KEY, Authorization: "Bearer " + sess.access_token, "Content-Type": "application/json" },
+        body: JSON.stringify({ expiresIn: 3600 })
+      });
+    }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var u = j && (j.signedURL || j.signedUrl);
+        if (!u) { delete signed[k]; return null; }
+        return /^https?:/.test(u) ? u : URL_ + "/storage/v1" + u;
+      }).catch(function () { delete signed[k]; return null; });
+    return signed[k];
+  }
+  function photo(bucket, path, alt, cls) {
+    var img = h("img", { class: cls || "thumb", alt: alt || "", hidden: true });
+    if (!path) return null;
+    signedUrl(bucket, path).then(function (u) {
+      if (!u) return;
+      img.src = u; img.hidden = false;
+      img.addEventListener("click", function () { window.open(u, "_blank", "noopener"); });
+    });
+    return img;
+  }
+  var PET_TYPE = { dog: "Dog", cat: "Cat", bird: "Bird", small_pet: "Small pet", fish: "Fish", other: "Other" };
+  function petList(b) {
+    var list = Array.isArray(b.pets) ? b.pets : [];
+    if (!list.length) return null;
+    return h("div", { class: "pet-rows" }, list.map(function (p) {
+      return h("div", { class: "pet-row" },
+        p.photo_path ? photo("pet-photos", p.photo_path, "Photo of " + (p.name || "pet")) : h("span", { class: "thumb thumb-empty", text: (p.name || "?").charAt(0).toUpperCase() }),
+        h("div", null, h("strong", { text: p.name || "Unnamed" }), h("span", { class: "muted", text: " · " + [PET_TYPE[p.type] || p.type, p.age].filter(Boolean).join(" · ") })));
+    }));
   }
 
   var FILTERS = {
@@ -323,7 +380,7 @@
     if (state.search) {
       var q = state.search;
       rows = rows.filter(function (r) {
-        return [r.full_name, r.email, r.phone, suburbName(r.suburb_slug || r.home_suburb_slug, r.area_other), r.yoco_reference]
+        return [r.full_name, r.email, r.phone, r.street_address, r.vet_name, (Array.isArray(r.pets) ? r.pets.map(function (p) { return p.name; }).join(" ") : ""), suburbName(r.suburb_slug || r.home_suburb_slug, r.area_other), r.yoco_reference]
           .join(" ").toLowerCase().indexOf(q) !== -1;
       });
     }
@@ -455,6 +512,38 @@
       h("a", { class: "btn-small btn-ghost-dark", href: mail }, "Ask for a review by email"));
   }
 
+  // Every approved sitter with their approximate (straight-line) distance from
+  // the owner's house, nearest first, flagging anyone outside their own range.
+  function nearestSitters(b, approved, choose) {
+    var box = h("div", null, h("h3", { text: "Sitters by distance" }));
+    if (!approved.length) { box.appendChild(h("p", { class: "muted", text: "No approved sitters yet." })); return box; }
+    if (b.address_lat == null) box.appendChild(h("p", { class: "muted small",
+      text: "This owner didn't pick an address from the lookup, so distances can't be worked out. Sitters are matched on suburb instead." }));
+    var rows = approved.map(function (s) {
+      var d = sitterDistance(s, b);
+      return { s: s, d: d, svc: (s.services_offered || []).indexOf(b.service_code) !== -1,
+        out: d != null && s.travel_km ? d > s.travel_km : null };
+    }).sort(function (x, y) { return (x.d == null ? 1e9 : x.d) - (y.d == null ? 1e9 : y.d); });
+    var table = h("table", { class: "dist-table" },
+      h("thead", null, h("tr", null, h("th", { text: "Sitter" }), h("th", { text: "Distance" }), h("th", { text: "Travels" }), h("th", { text: "Fit" }), h("th"))),
+      h("tbody", null, rows.map(function (r) {
+        var flags = [];
+        if (!r.svc) flags.push(h("span", { class: "badge s-cancelled", text: "Doesn't offer " + serviceName(b.service_code).toLowerCase() }));
+        if (r.out === true) flags.push(h("span", { class: "badge owed", text: "Outside their range" }));
+        if (r.out === false && r.svc) flags.push(h("span", { class: "badge s-paid", text: "In range" }));
+        if (r.out === null && r.svc) flags.push(h("span", { class: "badge", text: (r.s.suburbs_covered || []).indexOf(b.suburb_slug) !== -1 ? "Covers suburb" : "Check area" }));
+        return h("tr", { class: r.s.id === b.matched_sitter_application_id ? "current" : null },
+          h("td", { text: r.s.full_name }),
+          h("td", { text: r.d == null ? "Unknown" : "≈ " + fmtKm(r.d) }),
+          h("td", { text: r.s.travel_km ? r.s.travel_km + " km" : "Not given" }),
+          h("td", null, h("div", { class: "flags" }, flags)),
+          h("td", null, h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { choose(r.s.id); } }, "Choose")));
+      })));
+    box.appendChild(h("div", { class: "table-scroll" }, table));
+    box.appendChild(h("p", { class: "muted small", text: "Distances are approximate, measured in a straight line between the two addresses. Driving distance is usually a bit further." }));
+    return box;
+  }
+
   function bookingDetail(b) {
     var n = nights(b.start_date, b.end_date);
     var length = b.service_code === "house_sit" ? n + (n === 1 ? " night" : " nights") : (n + 1) + ((n + 1) === 1 ? " day" : " days");
@@ -467,31 +556,47 @@
         " request for " + fmtDate(b.start_date) + " to " + fmtDate(b.end_date) + "."),
       b.status === "completed" ? reviewAsk(b) : null,
       h("h3", { text: "Request" }),
+      b.address_lat != null && b.address_lon != null ? h("p", { class: "contact-row" },
+        h("a", { class: "btn-small btn-ghost-dark", target: "_blank", rel: "noopener",
+          href: "https://www.google.com/maps/search/?api=1&query=" + b.address_lat + "," + b.address_lon }, "Open address in Google Maps")) : null,
       facts([
+        ["Address", b.street_address],
         ["Dates", fmtDate(b.start_date) + " to " + fmtDate(b.end_date) + " (" + length + ")"],
-        ["Pets", b.pet_count + " · " + pets(b.pet_types)],
+        ["Pets", Array.isArray(b.pets) && b.pets.length ? null : b.pet_count + " · " + pets(b.pet_types)],
         ["Pet details", b.pet_details],
         ["Notes", b.notes],
         ["Email", b.email],
         ["Phone", b.phone + (b.whatsapp_ok ? " (WhatsApp OK)" : " (no WhatsApp)")],
         ["Heard via", [b.how_heard, b.source].filter(Boolean).join(" · ")],
         ["Received", fmtDateTime(b.created_at)]
-      ]));
+      ]),
+      Array.isArray(b.pets) && b.pets.length ? [h("h3", { text: "Pets" }), petList(b)] : null,
+      b.vet_name || b.vet_phone || b.vet_address ? [h("h3", { text: "Vet for emergencies" }), facts([
+        ["Vet", b.vet_name], ["Phone", b.vet_phone], ["Address", b.vet_address]])] : null);
 
     // Sitter choice: approved sitters who cover this suburb and service first.
     var approved = approvedSitters();
-    var fits = approved.filter(function (s) { return sitterFits(s, b); });
-    var others = approved.filter(function (s) { return !sitterFits(s, b); });
+    function byDistance(a, c) {
+      var da = sitterDistance(a, b), dc = sitterDistance(c, b);
+      return (da == null ? 1e9 : da) - (dc == null ? 1e9 : dc);
+    }
+    var fits = approved.filter(function (s) { return sitterFits(s, b); }).sort(byDistance);
+    var others = approved.filter(function (s) { return !sitterFits(s, b); }).sort(byDistance);
+    function optLabel(s) {
+      var d = sitterDistance(s, b);
+      var out = d != null && s.travel_km && d > s.travel_km;
+      return s.full_name + (d != null ? " (about " + fmtKm(d) + (out ? ", outside their " + s.travel_km + " km" : "") + ")" : "");
+    }
     var sel = h("select");
     sel.appendChild(h("option", { value: "" }, "No sitter yet"));
     if (fits.length) {
-      var g1 = h("optgroup", { label: "Covers " + suburbName(b.suburb_slug, b.area_other) + " and this service" });
-      fits.forEach(function (s) { g1.appendChild(h("option", { value: s.id, selected: s.id === b.matched_sitter_application_id }, s.full_name)); });
+      var g1 = h("optgroup", { label: "Good fit: offers this service and covers this address" });
+      fits.forEach(function (s) { g1.appendChild(h("option", { value: s.id, selected: s.id === b.matched_sitter_application_id }, optLabel(s))); });
       sel.appendChild(g1);
     }
     if (others.length) {
       var g2 = h("optgroup", { label: "Other approved sitters" });
-      others.forEach(function (s) { g2.appendChild(h("option", { value: s.id, selected: s.id === b.matched_sitter_application_id }, s.full_name)); });
+      others.forEach(function (s) { g2.appendChild(h("option", { value: s.id, selected: s.id === b.matched_sitter_application_id }, optLabel(s))); });
       sel.appendChild(g2);
     }
     if (sitter && sitter.status !== "approved") {
@@ -560,6 +665,10 @@
       return out;
     }, "bookings");
 
+    wrap.appendChild(nearestSitters(b, approved, function (id) {
+      sel.value = id; sel.dispatchEvent(new Event("change"));
+      sel.scrollIntoView({ behavior: "smooth", block: "center" }); sel.focus();
+    }));
     wrap.appendChild(h("h3", { text: "Manage" }));
     wrap.appendChild(form);
     return wrap;
@@ -567,11 +676,20 @@
 
   function sitterDetail(s) {
     var wrap = h("div", null,
-      h("h2", { id: "detail-title", text: s.full_name }),
-      h("p", { class: "muted" }, "Lives in " + suburbName(s.home_suburb_slug, s.area_other) + " · ", h("span", { class: "badge s-" + s.status, text: s.status })),
+      h("div", { class: "sitter-head" },
+        s.photo_path ? photo("sitter-photos", s.photo_path, "Photo of " + s.full_name, "sitter-photo") : null,
+        h("div", null,
+          h("h2", { id: "detail-title", text: s.full_name }),
+          h("p", { class: "muted" }, "Lives in " + suburbName(s.home_suburb_slug, s.area_other) + " · ", h("span", { class: "badge s-" + s.status, text: s.status })))),
       contactButtons(s, "Hi " + firstName(s.full_name) + ", it's Fur Kids Home Sitters about your sitter application."),
+      s.address_lat != null && s.address_lon != null ? h("p", { class: "contact-row" },
+        h("a", { class: "btn-small btn-ghost-dark", target: "_blank", rel: "noopener",
+          href: "https://www.google.com/maps/search/?api=1&query=" + s.address_lat + "," + s.address_lon }, "Open home address in Google Maps")) : null,
       h("h3", { text: "Application" }),
       facts([
+        ["Home address", s.street_address ? s.street_address + " (private)" : null],
+        ["Will travel", s.travel_km ? "Up to " + s.travel_km + " km" : null],
+        ["Website", s.website_consent ? "Agreed to be shown on the website" : "Has NOT agreed to be shown on the website"],
         ["Covers", (s.suburbs_covered || []).map(function (x) { return state.suburbs[x] || x; }).join(", ")],
         ["Services", (s.services_offered || []).map(serviceName).join(", ")],
         ["Pets", pets(s.pet_types)],
@@ -622,6 +740,7 @@
       var out = { status: st.value, admin_notes: notes.value.trim() || null,
         show_on_site: onSite.checked, public_name: pubName.value.trim() || null, public_blurb: pubBlurb.value.trim() || null };
       if (out.public_name && out.public_name.length < 2) throw new Error("Name shown needs at least 2 letters");
+      if (out.show_on_site && !s.website_consent && !s.show_on_site && !window.confirm("This sitter didn't tick the website consent box on their application. Only show them if they've agreed since. Show anyway?")) throw new Error("Not saved");
       if (out.show_on_site && out.status !== "approved" && !window.confirm("This sitter isn't approved, so they won't appear on the website until you approve them. Save anyway?")) throw new Error("Not saved");
       boxes.forEach(function (b) { out[b.col] = b.cb.checked ? (s[b.col] || new Date().toISOString()) : null; });
       if (out.status === "approved" && (!out.id_checked_at || !out.references_checked_at)) {
@@ -662,7 +781,8 @@
     var cols = Object.keys(rows[0]);
     function cell(v) {
       if (v == null) return "";
-      if (Array.isArray(v)) v = v.join("; ");
+      if (Array.isArray(v)) v = v.map(function (x) { return x && typeof x === "object" ? JSON.stringify(x) : x; }).join("; ");
+      else if (typeof v === "object") v = JSON.stringify(v);
       v = String(v);
       if (/^[=+\-@]/.test(v)) v = "'" + v; // stop spreadsheet formulas from visitor text
       return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;

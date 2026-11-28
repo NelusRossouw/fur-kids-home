@@ -31,10 +31,30 @@
   }
   function names(arr, map) { return (arr || []).map(function (x) { return map[x] || x; }); }
 
+  // Sitter photos are in a private bucket. The database only lets visitors
+  // fetch the photo of an approved sitter who is shown on the website.
+  function headers() {
+    return key.indexOf("eyJ") === 0 ? { apikey: key, Authorization: "Bearer " + key } : { apikey: key };
+  }
+  function loadPhoto(path, avatar, name) {
+    fetch(url + "/storage/v1/object/authenticated/sitter-photos/" + path.split("/").map(encodeURIComponent).join("/"), { headers: headers() })
+      .then(function (r) { return r.ok ? r.blob() : null; })
+      .then(function (b) {
+        if (!b || !/^image\//.test(b.type)) return;
+        var img = document.createElement("img");
+        img.alt = "Photo of " + name;
+        img.src = URL.createObjectURL(b);
+        avatar.textContent = "";
+        avatar.appendChild(img);
+      }).catch(function () { /* keep the initial */ });
+  }
+
   function card(s) {
     var c = el("article", "card sitter-card");
     var top = el("div", "sitter-top");
-    top.appendChild(el("span", "sitter-avatar", (s.public_name || "?").charAt(0).toUpperCase()));
+    var avatar = el("span", "sitter-avatar", (s.public_name || "?").charAt(0).toUpperCase());
+    top.appendChild(avatar);
+    if (s.photo_path) loadPhoto(s.photo_path, avatar, s.public_name);
     var who = el("div");
     who.appendChild(el("h3", null, s.public_name));
     if (s.home_suburb_slug) who.appendChild(el("p", "muted small", "Lives in " + (AREAS[s.home_suburb_slug] || s.home_suburb_slug)));
@@ -91,7 +111,8 @@
   count.textContent = "Loading sitters...";
   fetch(url + "/rest/v1/rpc/public_sitters", {
     method: "POST",
-    headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
+    // Publishable keys (sb_publishable_...) go in the apikey header only; older JWT anon keys also as Bearer.
+    headers: Object.assign(headers(), { "Content-Type": "application/json" }),
     body: "{}"
   }).then(function (r) { return r.ok ? r.json() : []; })
     .catch(function () { return []; })

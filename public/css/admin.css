@@ -127,3 +127,20 @@ input[type="password"]:focus, input[type="search"]:focus { border-color: var(--b
 .margin-line { font-size: .93rem; color: var(--muted); margin: -4px 0 12px; }
 .margin-line b { color: var(--ink); }
 .sitter-hint { font-size: .9rem; color: var(--muted); margin-top: 4px; }
+
+/* Photos, pets, sitter head */
+.thumb { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; cursor: zoom-in; flex: 0 0 56px; background: var(--sand); }
+.thumb-empty { display: grid; place-items: center; font: 600 1.3rem var(--font-head); color: var(--ember); background: #FDE6CF; cursor: default; }
+.pet-rows { display: grid; gap: 10px; }
+.pet-row { display: flex; gap: 12px; align-items: center; }
+.sitter-head { display: flex; gap: 16px; align-items: center; }
+.sitter-head h2 { margin-bottom: 2px; }
+.sitter-photo { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; cursor: zoom-in; flex: 0 0 84px; }
+.table-scroll { overflow-x: auto; }
+.dist-table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+.dist-table th { text-align: left; color: var(--muted); font-weight: 700; padding: 6px 8px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+.dist-table td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.dist-table .flags { display: flex; flex-wrap: wrap; gap: 4px; }
+.dist-table tr.current td { background: #EEF4F8; }
+.dist-table .btn-small { min-height: 34px; padding: 4px 12px; }
+.small { font-size: .9rem; }
