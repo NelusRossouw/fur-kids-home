@@ -1,0 +1,24 @@
+/* Payment page (/pay/) */
+.pay-section { padding-top: 0; }
+.pay-section h2 { font-size: 1.35rem; }
+.pay-summary { margin-bottom: 20px; }
+.pay-dl { margin: 0; display: grid; gap: 8px; }
+.pay-dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.pay-dl > div:last-child { border-bottom: 0; }
+.pay-dl dt { color: var(--muted); }
+.pay-dl dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.pay-total dt, .pay-total dd { font-size: 1.15rem; color: var(--blue); }
+.pay-options { display: grid; gap: 20px; }
+@media (min-width: 760px) { .pay-options.two { grid-template-columns: 1fr 1fr; } }
+.pay-option { display: flex; flex-direction: column; }
+.pay-option .btn { margin-top: auto; }
+.pay-bank { margin-top: 4px; }
+.pay-test { background: var(--sand); border-radius: var(--radius-sm); padding: 8px 12px; }
+.pay-small { margin-top: 20px; }
+.copy-btn {
+  font: 600 0.8rem var(--font-body); color: var(--blue); background: var(--sand);
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; margin-left: 6px; cursor: pointer; min-height: 32px;
+}
+.copy-btn:hover { background: var(--sand-deep); }
+.form-status.ok { background: #E3F2E8; color: var(--ok); }
+.pay-options[hidden], .pay-option[hidden], .pay-dl > div[hidden] { display: none; }
