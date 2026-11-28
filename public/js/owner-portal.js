@@ -11,6 +11,7 @@
    are only included once a booking is paid (confirmed). Everything from the
    database is shown with textContent, never as HTML.
 
+<<<<<<< HEAD
    Two ways in:
    - a private owner link from WhatsApp (/my/#k=<32 hex>): the key is swapped
      for its link login through owner_link_login(), and the page signs in
@@ -19,6 +20,11 @@
    - an email invite and password. Invite and password-reset links can land
      here (the home page forwards them). If the login turns out to be a
      sitter's, it is handed on to the sitter portal. */
+=======
+   Invite and password-reset links can land here (the home page forwards
+   them). If the login turns out to be a sitter's, it is handed on to the
+   sitter portal. */
+>>>>>>> 3d423c704158ac4e84b72f66ae141473bfb6338d
 (function () {
   "use strict";
 
@@ -213,6 +219,7 @@
       a.addEventListener("click", function (e) { e.preventDefault(); show("view-login"); });
     });
 
+<<<<<<< HEAD
     var key = (location.hash.match(/(?:^#|&)k=([0-9a-fA-F]{32})(?:&|$)/) || [])[1];
     if (key) {
       history.replaceState(null, "", location.pathname + location.search); // keep the key out of the address bar
@@ -220,6 +227,8 @@
       signInWithKey(key.toLowerCase());
       return;
     }
+=======
+>>>>>>> 3d423c704158ac4e84b72f66ae141473bfb6338d
     var link = fromHash();
     if (link && link.error) {
       show("view-login");
@@ -282,6 +291,7 @@
       .then(function () { busy(btn, false); });
   }
 
+<<<<<<< HEAD
   // Private owner link: swap the key for its login, then sign in with it.
   function signInWithKey(key) {
     show("view-login");
@@ -308,6 +318,8 @@
     });
   }
 
+=======
+>>>>>>> 3d423c704158ac4e84b72f66ae141473bfb6338d
   // A sitter who landed here (for example from an invite link) goes to the sitter portal.
   function handOverToSitter() {
     return rpc("claim_sitter_profile").then(function (rows) {
@@ -321,14 +333,21 @@
 
   function afterLogin() {
     fresh().then(function (s) {
+<<<<<<< HEAD
       var mail = (s.user && s.user.email) || "";
       $("who").textContent = /@links\.furkidshome\.co\.za$/.test(mail) ? "" : mail;
+=======
+      $("who").textContent = (s.user && s.user.email) || "";
+>>>>>>> 3d423c704158ac4e84b72f66ae141473bfb6338d
       $("signout").classList.remove("hidden");
       $("reload").classList.remove("hidden");
       return rpc("claim_customer_profile");
     }).then(function (rows) {
       if (!rows || !rows.length) {
+<<<<<<< HEAD
         if (session && session.link) { notLinkedLink(); return; }
+=======
+>>>>>>> 3d423c704158ac4e84b72f66ae141473bfb6338d
         return handOverToSitter().then(function (moved) { if (!moved) show("view-notlinked"); });
       }
       var me = rows[0];
@@ -345,6 +364,7 @@
     });
   }
 
+<<<<<<< HEAD
   // A link login whose link was turned off or ran out.
   function notLinkedLink() {
     var v = $("view-notlinked");
@@ -356,6 +376,8 @@
     show("view-notlinked");
   }
 
+=======
+>>>>>>> 3d423c704158ac4e84b72f66ae141473bfb6338d
   // ---------------------------------------------------------------- staying up to date
   // While the page is open it checks for new check-ins every 30 seconds, and
   // straight away when the owner comes back to it.

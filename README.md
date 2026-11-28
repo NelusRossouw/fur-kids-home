@@ -193,6 +193,7 @@ They never see the sitter's payout, address or exact location, or any admin note
 `claim_customer_profile()` and `my_bookings()` database functions, which only return that owner's own bookings.
 The owner portal can be installed on a phone like the sitter app ("Fur Kids").
 
+<<<<<<< HEAD
 **Setup:** run `supabase/migrations/20261128l_owner_portal.sql` and then `20261128m_owner_portal_links.sql` once in the
 Supabase SQL Editor (in the project files both are in `run-in-supabase-owner-portal.sql`), then run the audit trail SQL again.
 
@@ -213,6 +214,17 @@ customer record still works; the login links to the customer by email. For invit
 `https://fur-kids-home.pages.dev/my/` and `https://furkidshome.co.za/my/` to the Redirect URLs (Authentication > URL
 Configuration). Invite emails that open the home page are passed on to `/my/`; a sitter's login that lands there is
 handed on to `/sitter/`. The customer card shows whether they have an email login, with **Unlink email login**.
+=======
+**Setup:** run `supabase/migrations/20261128l_owner_portal.sql` once in the Supabase SQL Editor, then run the audit trail
+SQL again. In **Authentication > URL Configuration**, add `https://fur-kids-home.pages.dev/my/` and
+`https://furkidshome.co.za/my/` to the Redirect URLs.
+
+**Giving an owner a login:** in Supabase go to **Authentication > Users > Invite user** and enter the email on their
+customer record. When they open the invite and choose a password, the login links to that customer by email. Then open
+the customer in the admin and send the **Owner portal invite** WhatsApp. The customer page shows whether they have a
+login, and has an **Unlink login** button if one was linked by mistake. Invite emails that open the home page are passed
+on to `/my/` automatically; a sitter's login that lands there is handed on to `/sitter/`.
+>>>>>>> 3d423c704158ac4e84b72f66ae141473bfb6338d
 
 ## Rates (prices, extras, sitter share, travel)
 
