@@ -36,8 +36,23 @@
     return statusCache;
   }
 
+  // Records a manual payment straight on the booking. Used until the payments
+  // SQL and the admin-payments function are set up (no Zoho, no payments row).
+  function markPaidDirect(b, ctx, p) {
+    var when = p.paid_on ? p.paid_on + "T12:00:00+02:00" : new Date().toISOString();
+    var line = "Paid " + ctx.rand(p.amount) + " by " + (p.method === "eft" ? "EFT" : "other (cash, SnapScan...)") +
+      " on " + (p.paid_on || ctx.today()) + (p.reference ? ", ref " + p.reference : "") + ".";
+    var body = { status: "paid", paid_at: when, admin_notes: (b.admin_notes ? b.admin_notes + "\n" : "") + line };
+    if (b.quoted_amount == null || b.quoted_amount === "") body.quoted_amount = p.amount;
+    if ("payment_method" in b) body.payment_method = p.method;
+    return ctx.patch("booking_requests", b.id, body).then(function () { return { direct: true }; });
+  }
+  function notDeployed(e) { return /isn't deployed|Failed to fetch|NetworkError|Load failed/i.test(String(e && e.message)); }
+
   function panel(b, ctx) {
     var h = ctx.h, fn = makeApi(ctx);
+    // Before the payments SQL is run, bookings have no payment reference or pay link.
+    var simple = !("payment_reference" in b);
     var paid = !!b.paid_at || b.status === "paid" || b.status === "completed";
     var price = b.quoted_amount == null || b.quoted_amount === "" ? null : Number(b.quoted_amount);
     var box = h("div", { class: "pay-panel" });
@@ -49,7 +64,7 @@
 
     box.appendChild(h("h3", { text: "Payment" }));
     box.appendChild(ctx.facts([
-      ["Reference", b.payment_reference],
+      ["Reference", simple ? null : b.payment_reference],
       ["Amount", price == null ? "Set the price quoted below first" : ctx.rand(price)],
       ["Paid", paid ? (ctx.fmtDate(b.paid_at) || "Yes") + (b.payment_method ? " by " + (b.payment_method === "eft" ? "EFT" : b.payment_method) : "") : "Not yet"],
       ["Invoice", b.zoho_invoice_number ? b.zoho_invoice_number + " (" + (b.invoice_status || "draft") + ")" +
@@ -59,6 +74,7 @@
 
     var setupNote = h("p", { class: "muted small" });
     box.appendChild(setupNote);
+    if (simple) setupNote.textContent = "Payment links and invoices aren't set up yet. You can still record a payment you received below.";
 
     // ---- Payment link
     var linkOut = h("div", { class: "pay-link-out" });
@@ -130,7 +146,9 @@
       var markBtn = h("button", { class: "btn-small btn-solid", type: "submit" }, "Mark paid");
       var form = h("form", { class: "edit-box" },
         h("h4", { text: "Record a bank transfer" }),
-        h("p", { class: "muted small", text: "When money with reference " + b.payment_reference + " reaches your bank, record it here. The booking changes to paid and Zoho records the payment." }),
+        h("p", { class: "muted small", text: simple
+          ? "When the owner's payment reaches your bank (or you're paid another way), record it here. The booking changes to paid, so the sitter sees the full details."
+          : "When money with reference " + b.payment_reference + " reaches your bank, record it here. The booking changes to paid and Zoho records the payment." }),
         h("div", { class: "field-row" }, ctx.field("Amount received (R)", amt), ctx.field("Date received", date)),
         h("div", { class: "field-row" }, ctx.field("How", how), ctx.field("Bank reference or note", ref)),
         h("div", { class: "save-row" }, markBtn));
@@ -141,9 +159,13 @@
         if (price != null && Math.abs(n - price) > 0.009 &&
             !window.confirm("That's different from the price quoted (" + ctx.rand(price) + "). Record " + ctx.rand(n) + " anyway?")) return;
         markBtn.disabled = true; say("Recording payment...");
-        fn({ action: "mark_paid", booking_id: b.id, method: how.value, amount: n, paid_on: date.value, reference: ref.value.trim() })
+        var p = { action: "mark_paid", booking_id: b.id, method: how.value, amount: n, paid_on: date.value, reference: ref.value.trim() };
+        (simple ? markPaidDirect(b, ctx, p) : fn(p).catch(function (e1) {
+          if (notDeployed(e1)) return markPaidDirect(b, ctx, p);
+          throw e1;
+        }))
           .then(function (r) {
-            say(r.invoice_error ? "Marked paid. Zoho problem: " + r.invoice_error : "Marked paid.", r.invoice_error ? "err" : "ok");
+            say(r.direct ? "Marked paid." : r.invoice_error ? "Marked paid. Zoho problem: " + r.invoice_error : "Marked paid.", r.invoice_error ? "err" : "ok");
             if (ctx.refresh) ctx.refresh();
           })
           .catch(function (e2) { say(e2.message, "err"); markBtn.disabled = false; });
@@ -151,7 +173,7 @@
       box.appendChild(form);
     }
 
-    box.appendChild(setupBox(ctx, fn, setupNote));
+    if (!simple) box.appendChild(setupBox(ctx, fn, setupNote));
     return box;
   }
 

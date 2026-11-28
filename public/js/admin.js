@@ -857,7 +857,7 @@
     // Payments panel (js/admin-payments.js): payment link, Zoho invoice, mark paid by EFT.
     if (window.FKHPayments) wrap.appendChild(window.FKHPayments.panel(b, {
       h: h, facts: facts, field: field, rand: rand, fmtDate: fmtDate, fmtDateTime: fmtDateTime, today: today,
-      waLink: waLink, firstName: firstName, serviceName: serviceName, api: api, url: URL_, key: KEY,
+      waLink: waLink, firstName: firstName, serviceName: serviceName, api: api, patch: patch, url: URL_, key: KEY,
       token: function () { return ensureFresh().then(function (s) { return s.access_token; }); },
       refresh: function (stayPut) { return loadAll().then(function () { if (!stayPut) openDetail("bookings", b.id, "Payment recorded"); }); }
     }));
