@@ -203,6 +203,14 @@ Setup: run `supabase/migrations/20261128e_rates.sql` once in the Supabase SQL Ed
 
 Setup: run `supabase/migrations/20261128f_bank_details_pay_run.sql` once in the Supabase SQL Editor (after the rates file).
 
+## Customers
+
+Every booking request is linked to a customer automatically: first by email (capitals don't matter), otherwise by phone number (`082 123 4567` and `+27 82 123 4567` count as the same). The **Customers** tab in the dashboard lists every customer, with their pets, contact details, total paid, and full history: each booking, its status, sitter, price, payment and number of check-ins. You can keep private notes per customer. Search finds customers by name, email, phone or pet name.
+
+If someone books with a new email and a new phone number, they become a new customer.
+
+Setup: run `supabase/migrations/20261128g_customers.sql` once in the Supabase SQL Editor. It also links all existing bookings.
+
 ## Backups
 
 A nightly GitHub Action backs up the whole database and every stored photo, encrypted with your own passphrase. It needs four GitHub secrets to start working. See [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md) for setup, how to open a backup, and how to restore.

@@ -29,9 +29,10 @@
   var state = {
     session: null,
     tab: "bookings",
-    filter: { bookings: "open", sitters: "open", messages: "open" },
+    filter: { bookings: "open", sitters: "open", messages: "open", customers: "all" },
     search: "",
-    bookings: [], sitters: [], messages: [], checkins: [],
+    bookings: [], sitters: [], messages: [], checkins: [], customers: [],
+    customersReady: false,                     // false until the customers SQL has been run
     suburbs: {}, services: {},
     serviceRows: [], extras: [], rates: null,  // Rates tab (null until the rates SQL has been run)
     banks: null                                // sitter bank details by sitter id (null until that SQL has been run)
@@ -237,12 +238,14 @@
       // Rates: empty until the rates SQL has been run.
       api("rate_settings?select=*&id=eq.1").catch(function () { return []; }),
       api("price_extras?select=*&order=sort_order,id").catch(function () { return []; }),
-      api("sitter_bank_accounts?select=*").catch(function () { return null; })
+      api("sitter_bank_accounts?select=*").catch(function () { return null; }),
+      api("customers?select=*&order=created_at.desc&limit=5000").catch(function () { return null; })
     ]).then(function (r) {
       state.suburbs = {}; r[0].forEach(function (s) { state.suburbs[s.slug] = s.name; });
       state.services = {}; r[1].forEach(function (s) { state.services[s.code] = s.name; });
       state.serviceRows = r[1]; state.rates = (r[6] && r[6][0]) || null; state.extras = r[7] || [];
       state.banks = r[8] ? {} : null; (r[8] || []).forEach(function (a) { state.banks[a.sitter_application_id] = a; });
+      state.customersReady = !!r[9]; state.customers = r[9] || [];
       state.bookings = r[2]; state.sitters = r[3]; state.messages = r[4]; state.checkins = r[5] || [];
       status("");
       render();
@@ -372,6 +375,11 @@
     messages: [
       ["open", "Not handled", function (m) { return !m.handled; }],
       ["all", "All", function () { return true; }]
+    ],
+    customers: [
+      ["all", "All", function () { return true; }],
+      ["repeat", "Booked more than once", function (c) { return customerBookings(c).length > 1; }],
+      ["active", "Upcoming sitting", function (c) { return customerBookings(c).some(function (b) { return (b.status === "paid" || b.status === "quoted" || b.status === "matched") && b.end_date >= today(); }); }]
     ]
   };
 
@@ -398,6 +406,8 @@
   }
 
   function renderCounts() {
+    if ($("count-customers")) $("count-customers").textContent = state.customers.length;
+    if ($("tab-customers")) $("tab-customers").hidden = !state.customersReady;
     $("count-bookings").textContent = state.bookings.filter(isOpenBooking).length;
     $("count-sitters").textContent = state.sitters.filter(FILTERS.sitters[0][2]).length;
     $("count-messages").textContent = state.messages.filter(function (m) { return !m.handled; }).length;
@@ -430,7 +440,7 @@
     if (state.search) {
       var q = state.search;
       rows = rows.filter(function (r) {
-        return [r.full_name, r.email, r.phone, r.street_address, r.vet_name, (Array.isArray(r.pets) ? r.pets.map(function (p) { return p.name; }).join(" ") : ""), suburbName(r.suburb_slug || r.home_suburb_slug, r.area_other), r.yoco_reference]
+        return [r.full_name, r.email, r.phone, r.street_address, r.vet_name, state.tab === "customers" ? customerSearchText(r) : "", (Array.isArray(r.pets) ? r.pets.map(function (p) { return p.name; }).join(" ") : ""), suburbName(r.suburb_slug || r.home_suburb_slug, r.area_other), r.yoco_reference]
           .join(" ").toLowerCase().indexOf(q) !== -1;
       });
     }
@@ -469,6 +479,16 @@
             " · Covers ", (r.suburbs_covered || []).map(function (s) { return state.suburbs[s] || s; }).join(", "),
             " · ", (r.services_offered || []).map(serviceName).join(", "),
             " · Applied " + fmtDate(r.created_at)));
+      } else if (state.tab === "customers") {
+        var cb = customerBookings(r), spent = customerSpent(cb), last = cb[0];
+        btn = h("button", { class: "row", type: "button" },
+          h("span", { class: "title", text: r.full_name }),
+          h("span", null, h("span", { class: "badge" + (cb.length > 1 ? " s-paid" : ""), text: cb.length + (cb.length === 1 ? " booking" : " bookings") })),
+          h("span", { class: "meta" },
+            [r.email, r.phone ? "+" + r.phone : ""].filter(Boolean).join(" · "),
+            customerPets(cb).length ? " · Pets: " + customerPets(cb).map(function (p) { return p.name; }).join(", ") : "",
+            spent ? " · Paid " + rand(spent) : "",
+            last ? " · Last: " + serviceName(last.service_code) + ", " + fmtDate(last.start_date) : ""));
       } else {
         btn = h("button", { class: "row", type: "button" },
           h("span", { class: "title", text: r.full_name }),
@@ -545,6 +565,7 @@
     if (!r) return;
     if (tab === "bookings") body.appendChild(bookingDetail(r));
     else if (tab === "sitters") body.appendChild(sitterDetail(r));
+    else if (tab === "customers") body.appendChild(customerDetail(r));
     else body.appendChild(messageDetail(r));
     if (savedMsg) {
       var m = body.querySelector(".save-msg"); if (m) { m.className = "save-msg ok"; m.textContent = savedMsg; }
@@ -627,6 +648,7 @@
       contactButtons(b, "Hi " + firstName(b.full_name) + ", it's Fur Kids Home Sitters about your " + serviceName(b.service_code).toLowerCase() +
         " request for " + fmtDate(b.start_date) + " to " + fmtDate(b.end_date) + "."),
       b.status === "completed" ? reviewAsk(b) : null,
+      customerLink(b),
       h("h3", { text: "Request" }),
       b.address_lat != null && b.address_lon != null ? h("p", { class: "contact-row" },
         h("a", { class: "btn-small btn-ghost-dark", target: "_blank", rel: "noopener",
@@ -866,6 +888,93 @@
     wireSave(form, row, "contact_messages", m.id, function () {
       return { handled: cb.checked, admin_notes: notes.value.trim() || null };
     }, "messages");
+    wrap.appendChild(form);
+    return wrap;
+  }
+
+  // ---------------------------------------------------------------- customers
+  // Bookings are linked to a customer in the database (by email, then phone).
+  function customerBookings(c) {
+    return state.bookings.filter(function (b) { return b.customer_id === c.id; })
+      .sort(function (a, b) { return a.start_date < b.start_date ? 1 : -1; });
+  }
+  function customerSpent(list) {
+    return list.filter(function (b) { return (b.status === "paid" || b.status === "completed") && b.quoted_amount != null; })
+      .reduce(function (t, b) { return t + Number(b.quoted_amount); }, 0);
+  }
+  // Every pet the customer has told us about, newest details first, one per name.
+  function customerPets(list) {
+    var seen = {}, out = [];
+    list.forEach(function (b) {
+      (Array.isArray(b.pets) ? b.pets : []).forEach(function (p) {
+        var k = String(p.name || "").trim().toLowerCase();
+        if (!k || seen[k]) return;
+        seen[k] = true; out.push(p);
+      });
+    });
+    return out;
+  }
+  function customerSearchText(c) {
+    return customerPets(customerBookings(c)).map(function (p) { return p.name; }).join(" ");
+  }
+  function customerById(id) { return state.customers.filter(function (c) { return c.id === id; })[0]; }
+  function customerLink(b) {
+    var c = b.customer_id && customerById(b.customer_id);
+    if (!c) return null;
+    var n = customerBookings(c).length;
+    return h("p", { class: "small" }, "Customer: ",
+      h("a", { href: "#", onclick: function (e) { e.preventDefault(); openDetail("customers", c.id); } }, c.full_name),
+      n > 1 ? " · " + n + " bookings in total" : " · first booking");
+  }
+  function customerDetail(c) {
+    var list = customerBookings(c);
+    var spent = customerSpent(list);
+    var latest = list[0] || {};
+    var pets = customerPets(list);
+    var wrap = h("div", null,
+      h("h2", { id: "detail-title", text: c.full_name }),
+      h("p", { class: "muted", text: "Customer since " + fmtDate(c.created_at) + " · " + list.length + (list.length === 1 ? " booking" : " bookings") +
+        (spent ? " · " + rand(spent) + " paid" : "") }),
+      contactButtons({ full_name: c.full_name, phone: latest.phone || (c.phone ? "+" + c.phone : ""), email: c.email || latest.email,
+        whatsapp_ok: c.whatsapp_ok }, "Hi " + firstName(c.full_name) + ", it's Fur Kids Home Sitters."),
+      facts([["Email", c.email], ["Phone", c.phone ? "+" + c.phone : ""], ["Latest address", latest.street_address],
+        ["Vet", [latest.vet_name, latest.vet_phone].filter(Boolean).join(", ")]]));
+
+    if (pets.length) {
+      wrap.appendChild(h("h3", { text: "Pets" }));
+      wrap.appendChild(petList({ pets: pets }));
+    }
+
+    wrap.appendChild(h("h3", { text: "History" }));
+    if (!list.length) wrap.appendChild(h("p", { class: "muted", text: "No bookings linked yet." }));
+    else wrap.appendChild(h("div", { class: "table-scroll" }, h("table", { class: "dist-table" },
+      h("thead", null, h("tr", null, ["Dates", "Service", "Status", "Sitter", "Price", "Paid", "Check-ins"].map(function (t) { return h("th", { text: t }); }))),
+      h("tbody", null, list.map(function (b) {
+        var s = b.matched_sitter_application_id && sitterById(b.matched_sitter_application_id);
+        return h("tr", null,
+          h("td", null, h("a", { href: "#", onclick: function (e) { e.preventDefault(); openDetail("bookings", b.id); } }, fmtDate(b.start_date) + " to " + fmtDate(b.end_date))),
+          h("td", { text: serviceName(b.service_code) }),
+          h("td", null, h("span", { class: "badge s-" + b.status, text: b.status })),
+          h("td", { text: s ? s.full_name : "" }),
+          h("td", { text: b.quoted_amount != null ? rand(b.quoted_amount) : "" }),
+          h("td", { text: b.paid_at ? fmtDate(b.paid_at) + (b.yoco_reference ? " (" + b.yoco_reference + ")" : "") : "" }),
+          h("td", { text: String(checkinsFor(b.id).length || "") }));
+      })))));
+
+    var other = list.filter(function (b) { return String(b.email || "").toLowerCase() !== String(c.email || "").toLowerCase() || b.full_name !== c.full_name; });
+    if (other.length) wrap.appendChild(h("p", { class: "muted small", text: "Some bookings used a different name or email (" +
+      other.map(function (b) { return b.full_name + ", " + b.email; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join("; ") +
+      "). They were linked by matching email or phone. Check this if it looks wrong." }));
+
+    var notes = h("textarea", { maxlength: "4000" }); notes.value = c.admin_notes || "";
+    var wa = h("input", { type: "checkbox", checked: c.whatsapp_ok });
+    var row = saveRow();
+    var form = h("form", { class: "edit-box" },
+      field("Your notes about this customer", notes, "Private. Preferences, how they like updates, anything to remember. Never store alarm or gate codes."),
+      h("div", { class: "checks" }, h("label", null, wa, "Happy to be contacted on WhatsApp")),
+      row.el);
+    wireSave(form, row, "customers", c.id, function () { return { admin_notes: notes.value.trim() || null, whatsapp_ok: wa.checked }; }, "customers");
+    wrap.appendChild(h("h3", { text: "Notes" }));
     wrap.appendChild(form);
     return wrap;
   }
@@ -1210,7 +1319,7 @@
     var tab = state.tab, rows = state[tab];
     if (!rows || !rows.length) { status("Nothing to export yet.", "info"); return; }
     var cols = Object.keys(rows[0]);
-    var name = { bookings: "booking-requests", sitters: "sitter-applications", messages: "contact-messages" }[tab];
+    var name = { bookings: "booking-requests", sitters: "sitter-applications", messages: "contact-messages", customers: "customers" }[tab];
     downloadCsv([cols].concat(rows.map(function (r) { return cols.map(function (c) { return r[c]; }); })), "fur-kids-" + name + "-" + today() + ".csv");
   }
 
