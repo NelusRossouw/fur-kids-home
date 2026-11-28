@@ -101,6 +101,10 @@ create table public.booking_requests (
   matched_sitter_application_id uuid,
   quoted_amount   numeric(10,2),
   yoco_reference  text,
+  paid_at         timestamptz,
+  sitter_payout   numeric(10,2) check (sitter_payout >= 0),
+  sitter_paid_at  timestamptz,
+  sitter_payout_reference text check (char_length(sitter_payout_reference) <= 120),
   admin_notes     text,
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
@@ -165,6 +169,8 @@ create table public.contact_messages (
 create index on public.booking_requests (status, created_at desc);
 create index on public.sitter_applications (status, created_at desc);
 create index on public.contact_messages (handled, created_at desc);
+create index booking_requests_payout_owed_idx
+  on public.booking_requests (sitter_paid_at) where sitter_payout is not null;
 
 -- =====================================================================
 -- PART C: Full marketplace tables (step 2 web app)

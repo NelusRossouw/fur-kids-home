@@ -20,15 +20,19 @@ public/                 The website itself (this is what gets hosted)
   terms.html            Terms (placeholder, needs an attorney's review)
   privacy.html          POPIA privacy notice (placeholder, needs review)
   404.html              Page not found
+  admin/index.html      Private admin dashboard (sign-in only, not linked from the site)
   css/styles.css        All styles and brand colours
   js/settings.js        WhatsApp number, emails, social links  <- edit this
   js/site.js            Menu, WhatsApp/email links
   js/forms.js           Sends the forms to Supabase
+  js/admin.js           The admin dashboard
   js/config.example.js  Example of the generated Supabase config
   img/                  Logos and the social sharing image
   _headers              Security headers (Cloudflare Pages / Netlify)
 scripts/build-config.mjs  Writes js/config.js from the host's environment variables
 supabase/schema.sql       Database tables and security rules
+supabase/migrations/      Changes to apply to the live project, in date order
+supabase/make-admin.sql   Gives your login access to the admin dashboard
 ```
 
 ## Everyday changes
@@ -90,6 +94,31 @@ To set up a fresh project from scratch:
   and can change prices, statuses and vetting.
 - Never store keys, alarm codes or gate codes in the database.
 - The free tier has no automatic backups: export the tables weekly.
+
+## Admin dashboard
+
+Go to `/admin/` on the site (for example https://fur-kids-home.pages.dev/admin/) and sign in.
+It shows every booking request, sitter application and contact message, and lets you:
+
+- move a booking from **new > contacted > matched > quoted > paid > completed**
+- pick the sitter (approved sitters who cover that suburb and service are listed first)
+- record the price quoted, the Yoco reference and the date the owner paid
+- record the sitter's payout, the EFT date and reference, and see what you keep
+- tick off sitter vetting (ID, references, interview, criminal check) and approve sitters
+- open WhatsApp, call or email anyone with one tap, with a ready-written first line
+- export any tab to CSV (do this weekly: the free tier has no automatic backups)
+
+**One-time setup**
+
+1. Supabase > **Authentication > Sign In / Providers**: turn off **Allow new users to sign up**,
+   so only accounts you create can sign in.
+2. **Authentication > Users > Add user > Create new user**: your email and a strong password,
+   with **Auto Confirm User** ticked.
+3. **SQL Editor**: run `supabase/make-admin.sql` with your email filled in.
+
+Security: the page uses the same public key as the forms. What protects the data is Row Level
+Security: only a login marked `admin` in `profiles` can read or change anything. The page is
+hidden from search engines and never cached.
 
 ## Keys and secrets
 

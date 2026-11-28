@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin | Fur Kids Home Sitters</title>
+<meta name="theme-color" content="#17496B">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body class="admin">
+<header class="admin-bar">
+  <div class="admin-wrap admin-bar-inner">
+    <a class="brand" href="/admin/"><img src="/img/fur-kids-logo-white.svg" alt="Fur Kids Home Sitters" width="565" height="200"></a>
+    <span class="admin-tag">Admin</span>
+    <span class="grow"></span>
+    <span id="who" class="who"></span>
+    <button id="signout" class="btn-small btn-ghost hidden" type="button">Sign out</button>
+  </div>
+</header>
+
+<main id="main" class="admin-wrap">
+
+  <!-- Not configured -->
+  <section id="view-noconfig" class="panel narrow hidden">
+    <h1>Admin</h1>
+    <p>The database isn't connected on this copy of the site, so there's nothing to show. On the live site this is set up by the hosting environment variables.</p>
+  </section>
+
+  <!-- Sign in -->
+  <section id="view-login" class="panel narrow hidden">
+    <h1>Sign in</h1>
+    <p class="muted">For the Fur Kids Home Sitters team only.</p>
+    <form id="login-form" novalidate>
+      <div class="field">
+        <label for="login-email">Email</label>
+        <input id="login-email" type="email" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-blue btn-block" type="submit">Sign in</button>
+      <p id="login-status" class="form-status error" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- Signed in but not an admin -->
+  <section id="view-denied" class="panel narrow hidden">
+    <h1>No admin access</h1>
+    <p>You're signed in, but this account isn't set up as an admin. Run <code>supabase/make-admin.sql</code> for it in the Supabase SQL Editor, then sign in again.</p>
+  </section>
+
+  <!-- Dashboard -->
+  <section id="view-app" class="hidden">
+    <div class="tiles" id="tiles"></div>
+
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="bookings" aria-selected="true">Bookings <span class="count" id="count-bookings"></span></button>
+      <button class="tab" role="tab" data-tab="sitters" aria-selected="false">Sitters <span class="count" id="count-sitters"></span></button>
+      <button class="tab" role="tab" data-tab="messages" aria-selected="false">Messages <span class="count" id="count-messages"></span></button>
+    </div>
+
+    <div class="toolbar">
+      <div class="chips" id="chips"></div>
+      <input id="search" type="search" placeholder="Search name, email, phone, suburb" aria-label="Search">
+      <button id="refresh" class="btn-small btn-ghost-dark" type="button">Refresh</button>
+      <button id="export" class="btn-small btn-ghost-dark" type="button">Export CSV</button>
+    </div>
+
+    <p id="app-status" class="form-status" role="status"></p>
+    <div id="list" class="list"></div>
+  </section>
+</main>
+
+<dialog id="detail" class="detail" aria-labelledby="detail-title">
+  <form method="dialog" class="detail-close-row"><button class="icon-btn" aria-label="Close">&times;</button></form>
+  <div id="detail-body"></div>
+</dialog>
+
+<script src="/js/config.js"></script>
+<script src="/js/settings.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>
