@@ -1021,6 +1021,7 @@
     wrap.appendChild(h("h3", { text: "Manage" }));
     wrap.appendChild(form);
     wrap.appendChild(editSection("Edit their details: contact, address, areas, services", sitterForm(s, false)));
+    wrap.appendChild(editSection(s.photo_path ? "Change photo" : "Add a photo", sitterPhotoForm(s)));
     wrap.appendChild(historyBox("sitter_applications", s.id));
     wrap.appendChild(deleteButton("Delete this sitter", "Delete " + s.full_name + "? Their bank details and check-ins are deleted too, and they're removed from their bookings.",
       "sitter_applications", "id", s.id, "sitters"));
@@ -1338,6 +1339,44 @@
       return r;
     });
   }
+  // The sitter's profile photo (shown to owners in the owner portal, and on
+  // the Our sitters page when they're shown there). Sitters can also change
+  // it themselves in the sitter portal.
+  function sitterPhotoForm(s) {
+    var file = h("input", { type: "file", accept: "image/*" });
+    var preview = h("img", { class: "pet-preview", alt: "New photo", hidden: true });
+    var note = h("span", { class: "hint" });
+    var msg = h("p", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn-small btn-solid", type: "submit" }, "Save photo");
+    file.addEventListener("change", function () { window.FKH_PHOTOS.check(file, note, preview); });
+    var form = h("form", { class: "edit-box" },
+      s.photo_path ? h("p", { class: "muted small", text: "Current photo is at the top of this page. Choosing a new one replaces it everywhere." }) : null,
+      field("New photo", file, "A clear photo of their face. It's shrunk and the location data removed before upload."),
+      note, preview,
+      h("div", { class: "save-row" }, btn, msg));
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var f = file.files && file.files[0];
+      if (!f) { msg.className = "save-msg err"; msg.textContent = "Choose a photo first."; return; }
+      savedBy(btn, msg, function () {
+        return window.FKH_PHOTOS.prepare(f).then(function (p) {
+          if (!p || p.blob.size > 5 * 1024 * 1024) throw new Error("Use a JPEG, PNG, WebP or HEIC photo under 5 MB.");
+          var path = "admin/" + s.id + "/" + Date.now().toString(36) + "." + p.ext;
+          return storageCall("POST", "sitter-photos/" + path, p.blob, p.type).then(function () {
+            return patch("sitter_applications", s.id, { photo_path: path });
+          });
+        }).then(function (row) {
+          var old = s.photo_path;
+          // Remove the old photo from storage (it isn't used anywhere else).
+          if (old && old !== row.photo_path) storageCall("DELETE", "sitter-photos/" + old.split("/").map(encodeURIComponent).join("/")).catch(function () {});
+          for (var i = 0; i < state.sitters.length; i++) if (state.sitters[i].id === s.id) state.sitters[i] = row;
+          render(); openDetail("sitters", s.id, "Photo changed");
+        });
+      });
+    });
+    return form;
+  }
+
   function idDocsBox(s) {
     var box = h("div", { class: "id-box" }, h("h3", { text: "ID document" }));
     var paths = [s.id_front_path, s.id_back_path].filter(Boolean);

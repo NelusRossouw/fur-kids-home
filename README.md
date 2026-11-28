@@ -162,6 +162,16 @@ owner's number, pets (with photos), care notes and vet appear once the booking i
 each visit they tap **Check in**: the time, their phone's location (if they allow it), a photo
 and a note are saved, and show on the booking in your admin with how far from the house they were.
 
+**Changing the sitter's photo.** The photo from the application is the sitter's profile photo. Owners
+see it in the owner portal once a booking is paid, and on the Our sitters page if the sitter is shown
+there. Two ways to change it:
+- The sitter: in the portal, **Change photo** under their name, then **Take a selfie** or **Choose from
+  gallery**, then **Save photo**.
+- You: open the sitter in the admin, **Change photo** (or **Add a photo**) near the bottom, choose the
+  file, **Save photo**.
+The photo is shrunk and its location data removed before upload, and the old photo is deleted. Setup:
+run `supabase/migrations/20261128n_sitter_photo.sql` once in the Supabase SQL Editor.
+
 **One-time setup** (Supabase > Authentication > URL Configuration):
 - Site URL: `https://furkidshome.co.za` (or `https://fur-kids-home.pages.dev` until the domain is live)
 - Redirect URLs: add `https://fur-kids-home.pages.dev/sitter/` and `https://furkidshome.co.za/sitter/`
