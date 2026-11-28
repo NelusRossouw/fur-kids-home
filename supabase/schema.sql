@@ -1,0 +1,616 @@
+-- =====================================================================
+-- Fur Kids Home Sitters: Supabase database schema
+-- =====================================================================
+-- How to use: Supabase dashboard > SQL Editor > New query > paste this
+-- whole file > Run. It is safe to run on a brand-new project.
+--
+-- Part A  Lookup tables (suburbs, services). Public can read.
+-- Part B  Website intake tables (step 1). The public website can only
+--         INSERT. Nobody can read them except admins in the dashboard.
+-- Part C  Full marketplace tables (step 2 web app, from about 50
+--         bookings). Created now so the data model is ready; they stay
+--         empty until owners and sitters get logins.
+--
+-- Security: Row Level Security is on for EVERY table. The website uses
+-- the publishable (anon) key, which can only insert into the three
+-- intake tables, and only into the columns a visitor should fill in.
+-- Never put the service_role / secret key in the website.
+--
+-- Amounts are in rand. Every table has id, created_at, updated_at.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Helpers
+-- ---------------------------------------------------------------------
+create or replace function public.set_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end $$;
+
+-- =====================================================================
+-- PART A: Lookup tables
+-- =====================================================================
+create table public.suburbs (
+  id          bigint generated always as identity primary key,
+  slug        text not null unique check (slug ~ '^[a-z0-9-]+$'),
+  name        text not null,
+  city        text not null default 'Gqeberha',
+  phase       smallint not null default 1 check (phase between 1 and 3),
+  active      boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create table public.service_types (
+  id              bigint generated always as identity primary key,
+  code            text not null unique check (code ~ '^[a-z0-9_]+$'),
+  name            text not null,
+  unit            text not null check (unit in ('night', 'day', 'visit')),
+  visits_per_day  smallint not null default 1,
+  guide_price_min numeric(10,2) not null,
+  guide_price_max numeric(10,2) not null,
+  active          boolean not null default true,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  check (guide_price_max >= guide_price_min)
+);
+
+insert into public.suburbs (slug, name, phase) values
+  ('walmer',           'Walmer',           1),
+  ('summerstrand',     'Summerstrand',     1),
+  ('mill-park',        'Mill Park',        1),
+  ('lovemore-heights', 'Lovemore Heights', 1),
+  ('sunridge-park',    'Sunridge Park',    1),
+  ('charlo',           'Charlo',           1);
+
+insert into public.service_types (code, name, unit, visits_per_day, guide_price_min, guide_price_max) values
+  ('house_sit',           'House sitting',      'night', 0, 300, 450),
+  ('drop_in_twice_daily', 'Twice-daily visits', 'day',   2, 220, 300),
+  ('drop_in_once',        'Single visit',       'visit', 1, 120, 160);
+
+-- =====================================================================
+-- PART B: Website intake tables (step 1)
+-- =====================================================================
+-- Statuses are for you to manage in the Supabase Table Editor.
+
+create table public.booking_requests (
+  id              uuid primary key default gen_random_uuid(),
+  -- Filled in by the website
+  service_code    text not null references public.service_types (code),
+  suburb_slug     text references public.suburbs (slug),
+  area_other      text check (char_length(area_other) <= 80),
+  start_date      date not null,
+  end_date        date not null,
+  pet_types       text[] not null default '{}'
+                  check (pet_types <@ array['dog','cat','bird','small_pet','fish','other']),
+  pet_count       smallint not null check (pet_count between 1 and 20),
+  pet_details     text check (char_length(pet_details) <= 2000),
+  full_name       text not null check (char_length(full_name) between 2 and 120),
+  email           text not null check (char_length(email) <= 160 and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  phone           text not null check (char_length(phone) between 9 and 20),
+  whatsapp_ok     boolean not null default true,
+  notes           text check (char_length(notes) <= 2000),
+  how_heard       text check (char_length(how_heard) <= 60),
+  source          text check (char_length(source) <= 60),
+  popia_consent   boolean not null check (popia_consent),
+  -- Managed by you
+  status          text not null default 'new'
+                  check (status in ('new', 'contacted', 'matched', 'quoted', 'paid', 'completed', 'cancelled', 'spam')),
+  matched_sitter_application_id uuid,
+  quoted_amount   numeric(10,2),
+  yoco_reference  text,
+  admin_notes     text,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  check (end_date >= start_date),
+  check (suburb_slug is not null or area_other is not null)
+);
+
+create table public.sitter_applications (
+  id               uuid primary key default gen_random_uuid(),
+  -- Filled in by the website
+  full_name        text not null check (char_length(full_name) between 2 and 120),
+  email            text not null check (char_length(email) <= 160 and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  phone            text not null check (char_length(phone) between 9 and 20),
+  whatsapp_ok      boolean not null default true,
+  home_suburb_slug text references public.suburbs (slug),
+  area_other       text check (char_length(area_other) <= 80),
+  suburbs_covered  text[] not null default '{}' check (cardinality(suburbs_covered) between 1 and 20),
+  has_transport    boolean not null default false,
+  services_offered text[] not null default '{}'
+                   check (cardinality(services_offered) >= 1
+                          and services_offered <@ array['house_sit','drop_in_twice_daily','drop_in_once']),
+  pet_types        text[] not null default '{}'
+                   check (pet_types <@ array['dog','cat','bird','small_pet','fish','other']),
+  availability     text check (char_length(availability) <= 300),
+  experience       text not null check (char_length(experience) <= 2000),
+  about            text check (char_length(about) <= 2000),
+  how_heard        text check (char_length(how_heard) <= 60),
+  source           text check (char_length(source) <= 60),
+  consent_checks   boolean not null check (consent_checks),
+  popia_consent    boolean not null check (popia_consent),
+  -- Managed by you
+  status           text not null default 'applied'
+                   check (status in ('applied', 'interviewing', 'approved', 'paused', 'rejected', 'spam')),
+  id_checked_at    timestamptz,
+  references_checked_at timestamptz,
+  interviewed_at   timestamptz,
+  criminal_check_at timestamptz,
+  admin_notes      text,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  check (home_suburb_slug is not null or area_other is not null)
+);
+
+alter table public.booking_requests
+  add constraint booking_requests_matched_sitter_fk
+  foreign key (matched_sitter_application_id) references public.sitter_applications (id) on delete set null;
+
+create table public.contact_messages (
+  id             uuid primary key default gen_random_uuid(),
+  full_name      text not null check (char_length(full_name) between 2 and 120),
+  email          text not null check (char_length(email) <= 160 and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  phone          text check (char_length(phone) <= 20),
+  message        text not null check (char_length(message) between 1 and 3000),
+  source         text check (char_length(source) <= 60),
+  popia_consent  boolean not null check (popia_consent),
+  handled        boolean not null default false,
+  admin_notes    text,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+
+create index on public.booking_requests (status, created_at desc);
+create index on public.sitter_applications (status, created_at desc);
+create index on public.contact_messages (handled, created_at desc);
+
+-- =====================================================================
+-- PART C: Full marketplace tables (step 2 web app)
+-- =====================================================================
+-- profiles.id is the Supabase Auth user id.
+
+create table public.profiles (
+  id                uuid primary key references auth.users (id) on delete cascade,
+  role              text not null default 'owner' check (role in ('owner', 'sitter', 'admin')),
+  full_name         text not null,
+  email             text,
+  cell              text,
+  whatsapp_ok       boolean not null default true,
+  popia_consent_at  timestamptz,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+
+-- True when the logged-in user is an admin. SECURITY DEFINER so policies
+-- can call it without tripping over profiles' own RLS.
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'admin'
+  );
+$$;
+
+create table public.owners (
+  id                 uuid primary key default gen_random_uuid(),
+  profile_id         uuid not null unique references public.profiles (id) on delete cascade,
+  suburb_id          bigint references public.suburbs (id),
+  street_address     text,           -- shared with the confirmed sitter by you, not via RLS
+  vet_name           text,
+  vet_phone          text,
+  emergency_contact  text,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+
+create table public.sitters (
+  id                 uuid primary key default gen_random_uuid(),
+  profile_id         uuid not null unique references public.profiles (id) on delete cascade,
+  application_id     uuid references public.sitter_applications (id) on delete set null,
+  home_suburb_id     bigint references public.suburbs (id),
+  bio                text,
+  has_transport      boolean not null default false,
+  max_pets           smallint,
+  pet_types          text[] not null default '{}',
+  status             text not null default 'applied'
+                     check (status in ('applied', 'approved', 'paused', 'rejected')),
+  id_checked_at      timestamptz,
+  references_checked_at timestamptz,
+  criminal_check_at  timestamptz,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+
+create table public.sitter_suburbs (
+  id          bigint generated always as identity primary key,
+  sitter_id   uuid not null references public.sitters (id) on delete cascade,
+  suburb_id   bigint not null references public.suburbs (id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (sitter_id, suburb_id)
+);
+
+create table public.sitter_services (
+  id               bigint generated always as identity primary key,
+  sitter_id        uuid not null references public.sitters (id) on delete cascade,
+  service_type_id  bigint not null references public.service_types (id),
+  rate             numeric(10,2),
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  unique (sitter_id, service_type_id)
+);
+
+-- Files live in a PRIVATE storage bucket; only admins can read them (POPIA).
+create table public.sitter_documents (
+  id           uuid primary key default gen_random_uuid(),
+  sitter_id    uuid not null references public.sitters (id) on delete cascade,
+  doc_type     text not null check (doc_type in ('id', 'criminal_check', 'reference', 'other')),
+  file_path    text not null,
+  verified_by  uuid references public.profiles (id),
+  verified_at  timestamptz,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+create table public.pets (
+  id             uuid primary key default gen_random_uuid(),
+  owner_id       uuid not null references public.owners (id) on delete cascade,
+  name           text not null,
+  species        text not null check (species in ('dog','cat','bird','small_pet','fish','other')),
+  breed          text,
+  size           text check (size in ('small', 'medium', 'large', 'giant')),
+  age_years      numeric(4,1),
+  feeding_notes  text,
+  medical_notes  text,
+  photo_path     text,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+
+create table public.bookings (
+  id               uuid primary key default gen_random_uuid(),
+  owner_id         uuid not null references public.owners (id),
+  sitter_id        uuid references public.sitters (id),          -- empty until matched
+  service_type_id  bigint not null references public.service_types (id),
+  suburb_id        bigint not null references public.suburbs (id),
+  request_id       uuid references public.booking_requests (id) on delete set null,
+  start_date       date not null,
+  end_date         date not null,
+  status           text not null default 'requested'
+                   check (status in ('requested', 'matched', 'confirmed', 'paid', 'in_progress', 'completed', 'cancelled')),
+  total_price      numeric(10,2),
+  platform_fee     numeric(10,2),
+  sitter_payout    numeric(10,2),
+  yoco_reference   text,
+  paid_at          timestamptz,
+  sitter_paid_at   timestamptz,
+  notes            text,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  check (end_date >= start_date)
+);
+
+create table public.booking_pets (
+  id          bigint generated always as identity primary key,
+  booking_id  uuid not null references public.bookings (id) on delete cascade,
+  pet_id      uuid not null references public.pets (id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (booking_id, pet_id)
+);
+
+create table public.visits (
+  id              uuid primary key default gen_random_uuid(),
+  booking_id      uuid not null references public.bookings (id) on delete cascade,
+  slot            text not null check (slot in ('morning', 'evening', 'overnight', 'single')),
+  scheduled_for   timestamptz,
+  checked_in_at   timestamptz,
+  checked_out_at  timestamptz,
+  latitude        numeric(9,6),
+  longitude       numeric(9,6),
+  photo_path      text,
+  notes           text,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+create table public.reviews (
+  id           uuid primary key default gen_random_uuid(),
+  booking_id   uuid not null references public.bookings (id) on delete cascade,
+  reviewer_id  uuid not null references public.profiles (id),
+  reviewee_id  uuid not null references public.profiles (id),
+  rating       smallint not null check (rating between 1 and 5),
+  comment      text check (char_length(comment) <= 2000),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  unique (booking_id, reviewer_id)
+);
+
+create table public.payouts (
+  id              uuid primary key default gen_random_uuid(),
+  sitter_id       uuid not null references public.sitters (id),
+  amount          numeric(10,2) not null check (amount > 0),
+  paid_on         date not null,
+  bank_reference  text,
+  booking_ids     uuid[] not null default '{}',
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+-- Indexes on foreign keys used by policies and lookups
+create index on public.owners (suburb_id);
+create index on public.sitters (home_suburb_id);
+create index on public.sitter_suburbs (suburb_id);
+create index on public.sitter_services (service_type_id);
+create index on public.sitter_documents (sitter_id);
+create index on public.pets (owner_id);
+create index on public.bookings (owner_id);
+create index on public.bookings (sitter_id);
+create index on public.bookings (status, start_date);
+create index on public.booking_pets (pet_id);
+create index on public.visits (booking_id);
+create index on public.reviews (reviewee_id);
+create index on public.payouts (sitter_id);
+
+-- Ownership helpers (SECURITY DEFINER avoids RLS recursion between tables)
+create or replace function public.my_owner_id()
+returns uuid language sql stable security definer set search_path = '' as $$
+  select o.id from public.owners o where o.profile_id = (select auth.uid());
+$$;
+
+create or replace function public.my_sitter_id()
+returns uuid language sql stable security definer set search_path = '' as $$
+  select s.id from public.sitters s where s.profile_id = (select auth.uid());
+$$;
+
+-- updated_at triggers on every table
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'suburbs','service_types','booking_requests','sitter_applications','contact_messages',
+    'profiles','owners','sitters','sitter_suburbs','sitter_services','sitter_documents',
+    'pets','bookings','booking_pets','visits','reviews','payouts']
+  loop
+    execute format(
+      'create trigger set_updated_at before update on public.%I
+       for each row execute function public.set_updated_at()', t);
+  end loop;
+end $$;
+
+-- =====================================================================
+-- ROW LEVEL SECURITY
+-- =====================================================================
+-- Turn RLS on for every table, and start from no privileges for the
+-- public roles. Then grant back only what each role needs.
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'suburbs','service_types','booking_requests','sitter_applications','contact_messages',
+    'profiles','owners','sitters','sitter_suburbs','sitter_services','sitter_documents',
+    'pets','bookings','booking_pets','visits','reviews','payouts']
+  loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+  end loop;
+end $$;
+
+-- ---------- Lookup tables: anyone can read active rows; admins manage ----------
+grant select on public.suburbs, public.service_types to anon, authenticated;
+grant insert, update, delete on public.suburbs, public.service_types to authenticated;
+
+create policy "Anyone can read active suburbs" on public.suburbs
+  for select to anon, authenticated using (active or (select public.is_admin()));
+create policy "Admins manage suburbs" on public.suburbs
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+create policy "Anyone can read active services" on public.service_types
+  for select to anon, authenticated using (active or (select public.is_admin()));
+create policy "Admins manage services" on public.service_types
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- ---------- Intake tables: website can INSERT only, into visitor columns ----------
+grant insert (service_code, suburb_slug, area_other, start_date, end_date, pet_types, pet_count,
+              pet_details, full_name, email, phone, whatsapp_ok, notes, how_heard, source, popia_consent)
+  on public.booking_requests to anon, authenticated;
+
+grant insert (full_name, email, phone, whatsapp_ok, home_suburb_slug, area_other, suburbs_covered,
+              has_transport, services_offered, pet_types, availability, experience, about, how_heard,
+              source, consent_checks, popia_consent)
+  on public.sitter_applications to anon, authenticated;
+
+grant insert (full_name, email, phone, message, source, popia_consent)
+  on public.contact_messages to anon, authenticated;
+
+create policy "Website can submit booking requests" on public.booking_requests
+  for insert to anon, authenticated with check (status = 'new');
+create policy "Website can submit sitter applications" on public.sitter_applications
+  for insert to anon, authenticated with check (status = 'applied');
+create policy "Website can submit contact messages" on public.contact_messages
+  for insert to anon, authenticated with check (handled = false);
+
+-- Admins (step 2 logins) can read and manage intake. In step 1 you use the
+-- dashboard Table Editor, which bypasses RLS as the database owner.
+grant select, update, delete on public.booking_requests, public.sitter_applications, public.contact_messages to authenticated;
+create policy "Admins manage booking requests" on public.booking_requests
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy "Admins manage sitter applications" on public.sitter_applications
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy "Admins manage contact messages" on public.contact_messages
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- ---------- Step 2 tables: logged-in users only (never anon) ----------
+grant select, insert, update, delete on
+  public.profiles, public.owners, public.sitters, public.sitter_suburbs, public.sitter_services,
+  public.sitter_documents, public.pets, public.bookings, public.booking_pets, public.visits,
+  public.reviews, public.payouts
+  to authenticated;
+
+-- Guard columns that only admins may change. Logged-in users who are not
+-- admins get an error if they try; the dashboard (database owner) is not affected.
+create or replace function public.guard_admin_columns()
+returns trigger language plpgsql as $$
+declare
+  b public.bookings;
+begin
+  if current_user <> 'authenticated' or public.is_admin() then
+    return new;
+  end if;
+  if tg_table_name = 'profiles' then
+    if new.role is distinct from old.role or new.id is distinct from old.id then
+      raise exception 'Only an admin can change a role';
+    end if;
+  elsif tg_table_name = 'sitters' then
+    if (new.status, new.id_checked_at, new.references_checked_at, new.criminal_check_at, new.profile_id, new.application_id)
+       is distinct from
+       (old.status, old.id_checked_at, old.references_checked_at, old.criminal_check_at, old.profile_id, old.application_id) then
+      raise exception 'Only an admin can change sitter status or vetting';
+    end if;
+  elsif tg_table_name = 'bookings' then
+    b := new;
+    b.notes := old.notes;
+    b.updated_at := old.updated_at;
+    if b is distinct from old then
+      raise exception 'Only notes can be changed on a booking; contact us for anything else';
+    end if;
+  end if;
+  return new;
+end $$;
+
+create trigger guard_admin_columns before update on public.profiles
+  for each row execute function public.guard_admin_columns();
+create trigger guard_admin_columns before update on public.sitters
+  for each row execute function public.guard_admin_columns();
+create trigger guard_admin_columns before update on public.bookings
+  for each row execute function public.guard_admin_columns();
+
+-- profiles
+create policy "Read own profile" on public.profiles
+  for select to authenticated using (id = (select auth.uid()) or (select public.is_admin()));
+create policy "Create own profile as owner or sitter" on public.profiles
+  for insert to authenticated with check (id = (select auth.uid()) and role in ('owner', 'sitter'));
+create policy "Update own profile" on public.profiles
+  for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
+create policy "Admins manage profiles" on public.profiles
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- owners: only the owner and admins (address stays private)
+create policy "Owner manages own record" on public.owners
+  for all to authenticated using (profile_id = (select auth.uid())) with check (profile_id = (select auth.uid()));
+create policy "Admins manage owners" on public.owners
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- sitters: owners can browse approved sitters; sitters see and edit their own
+-- record, but only admins can change status or vetting dates (see the guard trigger).
+create policy "Logged-in users see approved sitters" on public.sitters
+  for select to authenticated using (status = 'approved' or profile_id = (select auth.uid()) or (select public.is_admin()));
+create policy "Sitter creates own record" on public.sitters
+  for insert to authenticated with check (profile_id = (select auth.uid()) and status = 'applied'
+                                          and id_checked_at is null and criminal_check_at is null);
+create policy "Sitter updates own record" on public.sitters
+  for update to authenticated using (profile_id = (select auth.uid())) with check (profile_id = (select auth.uid()));
+create policy "Admins manage sitters" on public.sitters
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- sitter_suburbs / sitter_services: public to logged-in users, managed by the sitter
+create policy "Logged-in users see sitter suburbs" on public.sitter_suburbs
+  for select to authenticated using (true);
+create policy "Sitter manages own suburbs" on public.sitter_suburbs
+  for all to authenticated using (sitter_id = (select public.my_sitter_id()) or (select public.is_admin()))
+  with check (sitter_id = (select public.my_sitter_id()) or (select public.is_admin()));
+create policy "Logged-in users see sitter services" on public.sitter_services
+  for select to authenticated using (true);
+create policy "Sitter manages own services" on public.sitter_services
+  for all to authenticated using (sitter_id = (select public.my_sitter_id()) or (select public.is_admin()))
+  with check (sitter_id = (select public.my_sitter_id()) or (select public.is_admin()));
+
+-- sitter_documents: admins only
+create policy "Admins only: sitter documents" on public.sitter_documents
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- pets: owner manages; assigned sitter can read pets on their bookings
+create policy "Owner manages own pets" on public.pets
+  for all to authenticated using (owner_id = (select public.my_owner_id()))
+  with check (owner_id = (select public.my_owner_id()));
+create policy "Assigned sitter reads booked pets" on public.pets
+  for select to authenticated using (exists (
+    select 1 from public.booking_pets bp join public.bookings b on b.id = bp.booking_id
+    where bp.pet_id = pets.id and b.sitter_id = (select public.my_sitter_id())
+      and b.status in ('confirmed', 'paid', 'in_progress', 'completed')));
+create policy "Admins manage pets" on public.pets
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- bookings: owners see their own and can request; sitters see assigned ones.
+-- Prices, matching and payment fields are changed by admins only (guard trigger).
+create policy "Owner reads own bookings" on public.bookings
+  for select to authenticated using (owner_id = (select public.my_owner_id()));
+create policy "Owner requests a booking" on public.bookings
+  for insert to authenticated with check (owner_id = (select public.my_owner_id()) and status = 'requested'
+                                          and sitter_id is null and total_price is null and paid_at is null);
+create policy "Owner edits notes on own booking" on public.bookings
+  for update to authenticated using (owner_id = (select public.my_owner_id()))
+  with check (owner_id = (select public.my_owner_id()));
+create policy "Sitter reads assigned bookings" on public.bookings
+  for select to authenticated using (sitter_id = (select public.my_sitter_id()));
+create policy "Admins manage bookings" on public.bookings
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- booking_pets
+create policy "Owner manages pets on own bookings" on public.booking_pets
+  for all to authenticated
+  using (exists (select 1 from public.bookings b where b.id = booking_id and b.owner_id = (select public.my_owner_id())))
+  with check (exists (select 1 from public.bookings b where b.id = booking_id and b.owner_id = (select public.my_owner_id()))
+              and exists (select 1 from public.pets p where p.id = pet_id and p.owner_id = (select public.my_owner_id())));
+create policy "Sitter reads pets on assigned bookings" on public.booking_pets
+  for select to authenticated
+  using (exists (select 1 from public.bookings b where b.id = booking_id and b.sitter_id = (select public.my_sitter_id())));
+create policy "Admins manage booking pets" on public.booking_pets
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- visits: assigned sitter records them; owner reads them
+create policy "Sitter manages visits on assigned bookings" on public.visits
+  for all to authenticated
+  using (exists (select 1 from public.bookings b where b.id = booking_id and b.sitter_id = (select public.my_sitter_id())))
+  with check (exists (select 1 from public.bookings b where b.id = booking_id and b.sitter_id = (select public.my_sitter_id())
+                      and b.status in ('paid', 'in_progress')));
+create policy "Owner reads visits on own bookings" on public.visits
+  for select to authenticated
+  using (exists (select 1 from public.bookings b where b.id = booking_id and b.owner_id = (select public.my_owner_id())));
+create policy "Admins manage visits" on public.visits
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- reviews: one per side per completed booking; reviews are visible to logged-in users
+create policy "Logged-in users read reviews" on public.reviews
+  for select to authenticated using (true);
+create policy "Booking party reviews the other side" on public.reviews
+  for insert to authenticated with check (
+    reviewer_id = (select auth.uid())
+    and exists (
+      select 1 from public.bookings b
+      join public.owners o on o.id = b.owner_id
+      join public.sitters s on s.id = b.sitter_id
+      where b.id = booking_id and b.status = 'completed'
+        and ((o.profile_id = reviewer_id and s.profile_id = reviewee_id)
+          or (s.profile_id = reviewer_id and o.profile_id = reviewee_id))));
+create policy "Admins manage reviews" on public.reviews
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- payouts: sitters see their own; admins manage
+create policy "Sitter reads own payouts" on public.payouts
+  for select to authenticated using (sitter_id = (select public.my_sitter_id()));
+create policy "Admins manage payouts" on public.payouts
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- Helper functions are for policies, not for calling over the API.
+revoke execute on function public.is_admin(), public.my_owner_id(), public.my_sitter_id() from anon;
+
+-- =====================================================================
+-- After running this file
+-- =====================================================================
+-- 1. Storage: create PRIVATE buckets "sitter-documents" and
+--    "visit-photos" (Storage > New bucket > leave "Public" OFF).
+-- 2. Never store alarm codes or gate codes. Owners give them to the
+--    sitter directly once a booking is confirmed.
+-- 3. Free tier has no automatic backups: export the tables weekly.

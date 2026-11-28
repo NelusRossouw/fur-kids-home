@@ -1,0 +1,66 @@
+/* Shared behaviour: mobile menu, WhatsApp and email links, footer year. */
+(function () {
+  var S = window.FKH_SETTINGS || {};
+
+  // Mobile menu
+  var toggle = document.querySelector(".nav-toggle");
+  var nav = document.getElementById("site-nav");
+  if (toggle && nav) {
+    toggle.addEventListener("click", function () {
+      var open = nav.classList.toggle("open");
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && nav.classList.contains("open")) {
+        nav.classList.remove("open");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.focus();
+      }
+    });
+  }
+
+  // WhatsApp links: <a data-wa="Optional prefilled message">
+  function waHref(text) {
+    var msg = text || "Hi Fur Kids Home Sitters!";
+    if (S.whatsappNumber) {
+      return "https://wa.me/" + S.whatsappNumber + "?text=" + encodeURIComponent(msg);
+    }
+    return "mailto:" + (S.email || "") + "?subject=" + encodeURIComponent("Enquiry from the website") +
+      "&body=" + encodeURIComponent(msg);
+  }
+  document.querySelectorAll("[data-wa]").forEach(function (a) {
+    a.setAttribute("href", waHref(a.getAttribute("data-wa")));
+    if (S.whatsappNumber) { a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener"); }
+    else {
+      // No number yet: relabel so nobody expects WhatsApp to open.
+      var label = a.querySelector("[data-wa-label]");
+      if (label) label.textContent = "Email us";
+      if (a.classList.contains("wa-float")) a.classList.add("hidden");
+    }
+  });
+  document.querySelectorAll("[data-wa-number]").forEach(function (el) {
+    el.textContent = S.whatsappNumber ? "+" + S.whatsappNumber : "Coming soon";
+  });
+
+  // Email links: <a data-email="email|bookingsEmail|sittersEmail">
+  document.querySelectorAll("[data-email]").forEach(function (a) {
+    var addr = S[a.getAttribute("data-email") || "email"] || S.email;
+    a.setAttribute("href", "mailto:" + addr);
+    if (!a.textContent.trim()) a.textContent = addr;
+  });
+  document.querySelectorAll("[data-social]").forEach(function (a) {
+    var url = S[a.getAttribute("data-social") + "Url"];
+    if (url) a.setAttribute("href", url);
+  });
+
+  var y = document.getElementById("year");
+  if (y) y.textContent = new Date().getFullYear();
+
+  // Book page: preselect service from ?service=house_sit
+  var params = new URLSearchParams(location.search);
+  var svc = params.get("service");
+  if (svc) {
+    var radio = document.querySelector('input[name="service_code"][value="' + CSS.escape(svc) + '"]');
+    if (radio) radio.checked = true;
+  }
+})();

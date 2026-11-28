@@ -1,0 +1,12 @@
+/* Public business settings. Safe to commit: nothing in here is secret.
+   Change these and the whole site updates. */
+window.FKH_SETTINGS = {
+  // WhatsApp number in international format, digits only, e.g. "27821234567".
+  // Leave empty until the business number is set up: WhatsApp buttons then fall back to email.
+  whatsappNumber: "",
+  email: "hello@furkidshome.co.za",
+  bookingsEmail: "bookings@furkidshome.co.za",
+  sittersEmail: "sitters@furkidshome.co.za",
+  facebookUrl: "https://www.facebook.com/",          // TODO: replace with the Page link
+  instagramUrl: "https://www.instagram.com/furkidshomesitters/"
+};
