@@ -184,3 +184,6 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .rates-table input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); }
 .rates-table input:disabled { background: var(--sand); }
 .margin-line.suggest { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.payrun .facts { margin-bottom: 10px; }
+.pay-total { font: 600 1.4rem var(--font-head); color: var(--ember); }
+.payrun .table-scroll { margin-bottom: 14px; }

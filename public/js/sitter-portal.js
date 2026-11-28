@@ -235,6 +235,7 @@
       if (me.photo_path) loadPhoto("sitter-photos", me.photo_path, $("me-avatar"), me.full_name);
       else $("me-avatar").textContent = String(me.full_name || "?").charAt(0).toUpperCase();
       show("view-app");
+      loadBank();
       return refresh();
     }).catch(function (err) {
       if (!session) { show("view-login"); setStatus("login-status", err.message, "error"); return; }
@@ -251,6 +252,80 @@
       render();
     }).catch(function (err) { setStatus("app-status", err.message, "error"); });
   }
+
+  // ---------------------------------------------------------------- bank details
+  // Sitters save their own bank details for payouts. We only ever get the last
+  // 4 digits back; the full number is visible to admins only.
+  var BANKS = ["Absa", "African Bank", "Bidvest Bank", "Capitec", "Discovery Bank", "FNB", "Investec", "Nedbank",
+    "Standard Bank", "TymeBank", "Other"];
+  var BRANCH = { "Absa": "632005", "African Bank": "430000", "Bidvest Bank": "462005", "Capitec": "470010",
+    "Discovery Bank": "679000", "FNB": "250655", "Investec": "580105", "Nedbank": "198765", "Standard Bank": "051001", "TymeBank": "678910" };
+  function loadBank() {
+    var box = $("bank-box");
+    if (!box) return;
+    rpc("my_bank_details").then(function (d) { renderBank(d, false); })
+      .catch(function () { $("bank-section").classList.add("hidden"); }); // not set up yet
+  }
+  function renderBank(d, editing) {
+    var box = $("bank-box"); box.textContent = "";
+    $("bank-section").classList.remove("hidden");
+    if (d && !editing) {
+      box.appendChild(h("div", { class: "panel sitting" },
+        h("p", null, h("strong", { text: d.bank_name }), " · " + cap(d.account_type) + " account ending in " + d.account_last4),
+        h("p", { class: "muted small", text: "Account holder: " + d.account_holder + " · Branch code " + d.branch_code }),
+        h("p", { class: "small" }, d.verified ? h("span", { class: "badge s-paid", text: "Checked by us" })
+          : h("span", { class: "badge s-new", text: "Waiting for us to check" }),
+          d.verified ? "" : " We'll confirm these with you before your first payout."),
+        h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { renderBank(d, true); } }, "Change bank details")));
+      return;
+    }
+    var bank = h("select", { id: "bank-name", required: true }, h("option", { value: "" }, "Choose your bank"),
+      BANKS.map(function (b) { return h("option", { value: b, selected: d && d.bank_name === b }, b); }));
+    var other = h("input", { id: "bank-other", type: "text", maxlength: "60", placeholder: "Bank name" });
+    var holder = h("input", { id: "bank-holder", type: "text", maxlength: "100", autocomplete: "name", value: d ? d.account_holder : "" });
+    var num = h("input", { id: "bank-number", type: "text", inputmode: "numeric", autocomplete: "off", maxlength: "20", placeholder: d ? "Ends in " + d.account_last4 + ": type the full number" : "" });
+    var branch = h("input", { id: "bank-branch", type: "text", inputmode: "numeric", maxlength: "7", value: d ? d.branch_code : "" });
+    var type = h("select", { id: "bank-type", required: true },
+      [["", "Choose"], ["cheque", "Cheque or current"], ["savings", "Savings"], ["transmission", "Transmission"]].map(function (o) {
+        return h("option", { value: o[0], selected: d && d.account_type === o[0] }, o[1]);
+      }));
+    var otherField = h("div", { class: "field" + (bank.value === "Other" ? "" : " hidden") }, h("label", { for: other.id, text: "Bank name" }), other);
+    if (d && BANKS.indexOf(d.bank_name) === -1) { bank.value = "Other"; other.value = d.bank_name; otherField.classList.remove("hidden"); }
+    bank.addEventListener("change", function () {
+      otherField.classList.toggle("hidden", bank.value !== "Other");
+      if (BRANCH[bank.value] && !branch.value) branch.value = BRANCH[bank.value];
+    });
+    var msg = h("p", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn btn-primary", type: "submit" }, "Save bank details");
+    var form = h("form", { class: "panel sitting", novalidate: true },
+      h("p", { class: "muted small", text: "We pay by EFT after each booking. Only Fur Kids Home admins can see these details." }),
+      h("div", { class: "field" }, h("label", { for: bank.id, text: "Bank" }), bank), otherField,
+      h("div", { class: "field" }, h("label", { for: holder.id, text: "Account holder's name" }), holder),
+      h("div", { class: "field" }, h("label", { for: num.id, text: "Account number" }), num),
+      h("div", { class: "field-row" },
+        h("div", { class: "field" }, h("label", { for: branch.id, text: "Branch code" }),
+          h("span", { class: "hint", text: "Most banks use one universal code. We fill it in for you." }), branch),
+        h("div", { class: "field" }, h("label", { for: type.id, text: "Account type" }), type)),
+      h("div", { class: "save-row" }, btn,
+        d ? h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { renderBank(d, false); } }, "Cancel") : null),
+      msg);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var name = bank.value === "Other" ? other.value.trim() : bank.value;
+      var problem = !name ? "Choose your bank." : !holder.value.trim() ? "Enter the account holder's name." :
+        !/^\d{6,16}$/.test(num.value.replace(/\D/g, "")) ? "Check the account number (6 to 16 digits)." :
+        !/^\d{6}$/.test(branch.value.replace(/\D/g, "")) ? "The branch code should be 6 digits." : !type.value ? "Choose the account type." : "";
+      if (problem) { msg.className = "save-msg err"; msg.textContent = problem; return; }
+      btn.disabled = true; msg.className = "save-msg"; msg.textContent = "Saving...";
+      rpc("save_my_bank_details", { p_bank_name: name, p_account_holder: holder.value.trim(), p_account_number: num.value,
+        p_branch_code: branch.value, p_account_type: type.value })
+        .then(function () { return rpc("my_bank_details"); })
+        .then(function (nd) { renderBank(nd, false); var m = h("p", { class: "save-msg ok", role: "status", text: "Saved. Thank you." }); $("bank-box").appendChild(m); })
+        .catch(function (err) { msg.className = "save-msg err"; msg.textContent = err.message; btn.disabled = false; });
+    });
+    box.appendChild(form);
+  }
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 
   // ---------------------------------------------------------------- photos
   var signed = {};
@@ -305,7 +380,8 @@
       h("div", { class: "sitting-head" },
         h("div", null,
           h("h3", { text: (SERVICES[b.service_code] || b.service_code) + " in " + where }),
-          h("p", { class: "muted", text: fmtDate(b.start_date) + " to " + fmtDate(b.end_date) + (b.sitter_payout != null ? " · You earn " + rand(b.sitter_payout) : "") })),
+          h("p", { class: "muted", text: fmtDate(b.start_date) + " to " + fmtDate(b.end_date) + (b.sitter_payout != null ? " · You earn " + rand(b.sitter_payout) : "") +
+            (b.sitter_paid_at ? " · Paid " + fmtDate(String(b.sitter_paid_at).slice(0, 10)) : "") })),
         statusBadge(b)));
 
     if (!b.confirmed) {
