@@ -910,14 +910,25 @@
       h("div", { class: "field-row" }, field("Name shown", pubName, "Blank uses: " + (parts[0] || "first name")), field("Short intro (300 characters)", pubBlurb)),
       field("Your notes", notes, "Private. Interview notes, reference feedback."),
       row.el);
+    // A clear one-press approve, next to Save (the Status menu is at the top of the form).
+    if (s.status !== "approved") {
+      row.btn.parentNode.insertBefore(h("button", { class: "btn-small btn-wa", type: "button", onclick: function () {
+        st.value = "approved";
+        if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
+      } }, "Approve " + firstName(s.full_name)), row.msg);
+    }
 
     wireSave(form, row, "sitter_applications", s.id, function () {
       var out = { status: st.value, admin_notes: notes.value.trim() || null,
         show_on_site: onSite.checked, public_name: pubName.value.trim() || null, public_blurb: pubBlurb.value.trim() || null };
       if (out.public_name && out.public_name.length < 2) throw new Error("Name shown needs at least 2 letters");
       if (out.show_on_site && !s.website_consent && !s.show_on_site && !window.confirm("This sitter didn't tick the website consent box on their application. Only show them if they've agreed since. Show anyway?")) throw new Error("Not saved");
-      if (out.show_on_site && out.status !== "approved" && !window.confirm("This sitter isn't approved, so they won't appear on the website until you approve them. Save anyway?")) throw new Error("Not saved");
       boxes.forEach(function (b) { out[b.col] = b.cb.checked ? (s[b.col] || new Date().toISOString()) : null; });
+      // Ticked every check (or chose to show them on the site) but left the status as applied: offer to approve.
+      var allChecked = boxes.every(function (b) { return b.cb.checked; });
+      if ((out.status === "applied" || out.status === "interviewing") && (allChecked || out.show_on_site) &&
+        window.confirm("Approve " + firstName(s.full_name) + " now? Press OK to approve (they can then be matched to bookings" +
+          (out.show_on_site ? " and appear on the website" : "") + "), or Cancel to save without approving.")) out.status = "approved";
       if (out.status === "approved" && (!out.id_checked_at || !out.references_checked_at)) {
         if (!window.confirm("ID or references aren't ticked yet. Approve anyway?")) throw new Error("Not saved");
       }
