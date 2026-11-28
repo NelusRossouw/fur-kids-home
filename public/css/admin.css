@@ -164,3 +164,9 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .checkin { display: flex; gap: 12px; align-items: flex-start; }
 .checkin-form h4 { margin-top: 0; }
 .checkin-form textarea { min-height: 80px; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.field-label { display: block; font-weight: 700; margin-bottom: 6px; }
+.photo-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.photo-buttons label { cursor: pointer; min-height: 44px; }
+.photo-buttons [hidden] { display: none; }
+.photo-buttons input:focus-visible + label { outline: 3px solid var(--orange); outline-offset: 2px; }

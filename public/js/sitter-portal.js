@@ -386,17 +386,35 @@
 
   function checkInForm(b) {
     var note = h("textarea", { maxlength: "1000", placeholder: "How did it go? e.g. Fed Bella and Milo, 20 minute walk, water bowls topped up." });
-    var photo = h("input", { type: "file", accept: "image/*", capture: "environment", id: "ci-photo-" + b.id });
+    // Two ways to add a photo: "Take photo" opens the phone camera straight away,
+    // "Choose from gallery" picks one already taken. Big photos are shrunk before upload.
+    var cam = h("input", { type: "file", accept: "image/*", capture: "environment", class: "visually-hidden", id: "ci-cam-" + b.id });
+    var gal = h("input", { type: "file", accept: "image/*", class: "visually-hidden", id: "ci-gal-" + b.id });
     var pnote = h("span", { class: "hint pet-photo-note" });
     var preview = h("img", { class: "pet-preview", alt: "", hidden: true });
-    photo.addEventListener("change", function () { window.FKH_PHOTOS.check(photo, pnote, preview); });
+    var chosen = null;
+    var clear = h("button", { class: "btn-small btn-ghost-dark", type: "button", hidden: true }, "Remove photo");
+    function picked(input, other) {
+      other.value = "";
+      chosen = window.FKH_PHOTOS.check(input, pnote, preview) && input.files && input.files[0] ? input.files[0] : null;
+      clear.hidden = !chosen;
+    }
+    cam.addEventListener("change", function () { picked(cam, gal); });
+    gal.addEventListener("change", function () { picked(gal, cam); });
+    clear.addEventListener("click", function () {
+      cam.value = ""; gal.value = ""; chosen = null; preview.hidden = true; pnote.textContent = ""; clear.hidden = true;
+    });
+    var photoRow = h("div", { class: "photo-buttons" },
+      cam, h("label", { for: cam.id, class: "btn-small btn-solid" }, "Take photo"),
+      gal, h("label", { for: gal.id, class: "btn-small btn-ghost-dark" }, "Choose from gallery"),
+      clear);
     var msg = h("p", { class: "save-msg" + (flash[b.id] ? " ok" : ""), role: "status", text: flash[b.id] || "" });
     delete flash[b.id];
     var btn = h("button", { class: "btn btn-primary btn-block", type: "submit" }, "Check in now");
     var form = h("form", { class: "edit-box checkin-form" },
       h("h4", { text: "Check in" }),
       h("p", { class: "muted small", text: "Do this at every visit. We record the time and your location, and let the owner know." }),
-      h("div", { class: "field" }, h("label", { for: photo.id, text: "Photo (recommended)" }), photo, pnote, preview),
+      h("div", { class: "field" }, h("span", { class: "field-label", text: "Photo (recommended)" }), photoRow, pnote, preview),
       h("div", { class: "field" }, h("label", { text: "Note" }), note),
       btn, msg);
 
@@ -406,7 +424,7 @@
       var loc;
       getLocation().then(function (l) {
         loc = l;
-        var f = photo.files && photo.files[0];
+        var f = chosen;
         if (!f) return null;
         btn.textContent = "Uploading photo...";
         return fresh().then(function (s) {
