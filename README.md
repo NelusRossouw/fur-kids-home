@@ -325,3 +325,19 @@ and never put the `service_role` / secret key anywhere in this project.
 From this folder run `npx serve public` (or `python -m http.server -d public`) and open the
 address it prints. To test the forms against Supabase locally, copy
 `public/js/config.example.js` to `public/js/config.js` and fill it in.
+
+## Ratings (both ways) and sitter ID photos
+
+Run `supabase/migrations/20261128k_ratings_and_sitter_id.sql` once in the Supabase SQL Editor (safe to run again).
+
+**Ratings**
+- Owners rate their sitter through their private review link, as before.
+- Sitters rate the owner (1 to 5 stars, optional comment) on each completed sitting in the sitter portal, and can change it later.
+- An average is only shown once someone has at least 3 ratings: on the sitter's card on the website, and to sitters for an owner. Change the number on **Rates > Ratings needed before an average is shown**.
+- The sitter's website average counts every owner rating that isn't hidden (not only reviews approved for the home page). Sitters never see who gave a rating or the comments.
+- Admins see all ratings: the **Owner ratings** tab (sitters rating owners), the **Reviews** tab (owners rating sitters), on each customer and sitter, and in the "Sitters by distance" table when allocating. Stars can be corrected, a rating can be left out of the average or deleted, and every change is in the History.
+
+**Sitter ID photos (POPIA)**
+- The sitter application asks for a photo of the ID front and back (or ID book / passport page). They go to the private `sitter-ids` storage bucket. The website can only upload; only admins can open or delete them.
+- In the sitter's record, **Show ID photos** opens them and writes a "viewed" line to the History (filter: ID photos viewed). **Delete ID photos** removes the files for good and keeps the date. The record reminds you once the ID and criminal checks are ticked, or the application was rejected.
+- Admins can also upload ID photos for a sitter who applied before this.
