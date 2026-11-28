@@ -25,6 +25,13 @@ const config = url && key ? { supabaseUrl: url, supabaseAnonKey: key } : {};
 if (geoapifyKey) config.geoapifyKey = geoapifyKey;
 writeFileSync(out, `/* Generated at deploy time by scripts/build-config.mjs. Do not commit. */\nwindow.FKH_CONFIG = ${JSON.stringify(config, null, 2)};\n`);
 
+// A label for this deploy, read by js/pwa.js to tell open apps a new version is live.
+// Cloudflare Pages sets CF_PAGES_COMMIT_SHA; anywhere else the build time is used.
+const sha = (process.env.CF_PAGES_COMMIT_SHA || process.env.COMMIT_REF || "").trim();
+const built = new Date().toISOString();
+writeFileSync(join(dirname(out), "..", "version.json"),
+  JSON.stringify({ version: sha ? sha.slice(0, 7) : built, built }) + "\n");
+
 console.log(url && key
   ? `Wrote ${out} for ${url}`
   : `Wrote empty ${out}: SUPABASE_URL / SUPABASE_ANON_KEY not set, forms will fall back to WhatsApp/email.`);

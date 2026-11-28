@@ -1,5 +1,6 @@
 # Generated at deploy time from environment variables (Supabase keys)
 public/js/config.js
+public/version.json
 .env
 .env.*
 node_modules/
