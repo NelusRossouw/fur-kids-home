@@ -451,7 +451,7 @@
     if (state.search) {
       var q = state.search;
       rows = rows.filter(function (r) {
-        return [r.full_name, r.email, r.phone, r.street_address, r.vet_name, state.tab === "customers" ? customerSearchText(r) : "", (Array.isArray(r.pets) ? r.pets.map(function (p) { return p.name; }).join(" ") : ""), suburbName(r.suburb_slug || r.home_suburb_slug, r.area_other), r.yoco_reference]
+        return [r.full_name, r.email, r.phone, r.street_address, r.vet_name, state.tab === "customers" ? customerSearchText(r) : "", (Array.isArray(r.pets) ? r.pets.map(function (p) { return p.name; }).join(" ") : ""), suburbName(r.suburb_slug || r.home_suburb_slug, r.area_other), r.yoco_reference, r.payment_reference, r.zoho_invoice_number]
           .join(" ").toLowerCase().indexOf(q) !== -1;
       });
     }
@@ -807,6 +807,13 @@
       return out;
     }, "bookings");
 
+    // Payments panel (js/admin-payments.js): payment link, Zoho invoice, mark paid by EFT.
+    if (window.FKHPayments) wrap.appendChild(window.FKHPayments.panel(b, {
+      h: h, facts: facts, field: field, rand: rand, fmtDate: fmtDate, fmtDateTime: fmtDateTime, today: today,
+      waLink: waLink, firstName: firstName, serviceName: serviceName, api: api, url: URL_, key: KEY,
+      token: function () { return ensureFresh().then(function (s) { return s.access_token; }); },
+      refresh: function (stayPut) { return loadAll().then(function () { if (!stayPut) openDetail("bookings", b.id, "Payment recorded"); }); }
+    }));
     wrap.appendChild(nearestSitters(b, approved, function (id) {
       sel.value = id; sel.dispatchEvent(new Event("change"));
       sel.scrollIntoView({ behavior: "smooth", block: "center" }); sel.focus();

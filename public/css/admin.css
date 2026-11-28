@@ -207,3 +207,11 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
   font-size: .85rem; padding: 6px 10px; border-radius: 8px; white-space: nowrap; z-index: 2; pointer-events: none; }
 .bar-col:hover .bar-tip, .bar-col:focus .bar-tip { display: block; }
 .num-table td:not(:first-child), .num-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+
+
+/* Payments panel (admin-payments.js) */
+.pay-panel h4 { font-size: 1.02rem; margin: 14px 0 6px; }
+.pay-link { overflow-wrap: anywhere; font-size: .93rem; background: var(--sand); border-radius: var(--radius-sm); padding: 8px 12px; }
+.pay-setup { margin-top: 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 14px; }
+.pay-setup summary { cursor: pointer; font: 600 1rem var(--font-head); color: var(--blue); }
+.pay-setup input[type="text"] { width: 100%; }
