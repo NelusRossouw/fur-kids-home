@@ -718,7 +718,7 @@
     return box;
   }
 
-  var CHECKIN_KINDS = { visit: "Visit update", arrived: "Arrived", done: "Visit done", late: "Running late" };
+  var CHECKIN_KINDS = { visit: "Visit update", arrived: "Arrived at the house", fed: "Fed", walked: "Walked", meds: "Medicine given", all_well: "All well", done: "Leaving the house", late: "Running late" };
   function checkinsFor(id) { return state.checkins.filter(function (c) { return c.booking_request_id === id; }); }
   function checkinList(b) {
     var list = checkinsFor(b.id);

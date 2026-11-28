@@ -657,11 +657,14 @@
 
   // The kinds of update a sitter can send. Owners and the admin see them in
   // their portals; nothing goes out on WhatsApp.
-  var KINDS = { visit: "Visit update", arrived: "Arrived", done: "Visit done", late: "Running late" };
-  var KIND_CHOICES = { visit: "Visit update (check-in)", arrived: "I've arrived", done: "Visit done", late: "Running a bit late" };
+  var KINDS = { visit: "Visit update", arrived: "Arrived at the house", fed: "Fed", walked: "Walked",
+    meds: "Medicine given", all_well: "All well", done: "Leaving the house", late: "Running late" };
+  // One-tap buttons, in the order a visit usually goes.
+  var QUICK = [["arrived", "Arrived at the house"], ["fed", "Fed"], ["walked", "Walked"], ["meds", "Medicine given"],
+    ["all_well", "All well"], ["done", "Leaving the house"], ["late", "Running late"]];
 
   function checkInForm(b) {
-    var note = h("textarea", { maxlength: "1000", placeholder: "How did it go? e.g. Fed Bella and Milo, 20 minute walk, water bowls topped up." });
+    var note = h("textarea", { maxlength: "1000", placeholder: "Optional, e.g. Bella ate everything, 20 minute walk, water bowls topped up." });
     // Two ways to add a photo: "Take photo" opens the phone camera straight away,
     // "Choose from gallery" picks one already taken. Big photos are shrunk before upload.
     var cam = h("input", { type: "file", accept: "image/*", capture: "environment", class: "visually-hidden", id: "ci-cam-" + b.id });
@@ -670,6 +673,9 @@
     var preview = h("img", { class: "pet-preview", alt: "", hidden: true });
     var chosen = null;
     var clear = h("button", { class: "btn-small btn-ghost-dark", type: "button", hidden: true }, "Remove photo");
+    function clearPhoto() {
+      cam.value = ""; gal.value = ""; chosen = null; preview.hidden = true; pnote.textContent = ""; clear.hidden = true;
+    }
     function picked(input, other) {
       other.value = "";
       chosen = window.FKH_PHOTOS.check(input, pnote, preview) && input.files && input.files[0] ? input.files[0] : null;
@@ -677,54 +683,64 @@
     }
     cam.addEventListener("change", function () { picked(cam, gal); });
     gal.addEventListener("change", function () { picked(gal, cam); });
-    clear.addEventListener("click", function () {
-      cam.value = ""; gal.value = ""; chosen = null; preview.hidden = true; pnote.textContent = ""; clear.hidden = true;
-    });
+    clear.addEventListener("click", clearPhoto);
     var photoRow = h("div", { class: "photo-buttons" },
       cam, h("label", { for: cam.id, class: "btn-small btn-solid" }, "Take photo"),
       gal, h("label", { for: gal.id, class: "btn-small btn-ghost-dark" }, "Choose from gallery"),
       clear);
     var msg = h("p", { class: "save-msg" + (flash[b.id] ? " ok" : ""), role: "status", text: flash[b.id] || "" });
     delete flash[b.id];
-    var btn = h("button", { class: "btn btn-primary btn-block", type: "submit" }, "Send update");
-    var kind = h("select", { id: "ci-kind-" + b.id },
-      Object.keys(KINDS).map(function (k) { return h("option", { value: k, text: KIND_CHOICES[k] }); }));
+    var btn = h("button", { class: "btn btn-primary btn-block", type: "submit" }, "Send photo and note");
+    var quick = QUICK.map(function (q) {
+      var qb = h("button", { class: "btn-small " + (q[0] === "late" ? "btn-ghost-dark status-late" : "btn-solid"), type: "button" }, q[1]);
+      qb.addEventListener("click", function () { send(q[0], qb); });
+      return qb;
+    });
+    var all = quick.concat([btn]);
     var form = h("form", { class: "edit-box checkin-form" },
       h("h4", { text: "Update the owner" }),
-      h("p", { class: "muted small", text: "Send an update at every visit. We record the time and your location. The owner and Fur Kids see it, with your note and photo, in their portal straight away. No WhatsApp is sent, so there's no need to message the owner after every visit." }),
-      h("div", { class: "field" }, h("label", { for: kind.id, text: "What is this update?" }), kind),
+      h("p", { class: "muted small", text: "Tap a button and the owner and Fur Kids see it in their portal straight away, with the time. No WhatsApp is sent. A photo or note you've added below goes with it." }),
+      h("div", { class: "status-grid" }, quick),
       h("div", { class: "field" }, h("span", { class: "field-label", text: "Photo (recommended)" }), photoRow, pnote, preview),
       h("div", { class: "field" }, h("label", { text: "Note" }), note),
       btn, msg);
 
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      btn.disabled = true; btn.textContent = "Getting your location..."; msg.className = "save-msg"; msg.textContent = "";
-      var loc, k = kind.value;
+    function send(k, used) {
+      var label = used.textContent;
+      all.forEach(function (x) { x.disabled = true; });
+      used.textContent = k === "late" ? "Sending..." : "Getting your location...";
+      msg.className = "save-msg"; msg.textContent = "";
+      var loc;
       // Running late: you're not at the house yet, so no location is taken.
       (k === "late" ? Promise.resolve(null) : getLocation()).then(function (l) {
         loc = l;
         var f = chosen;
         if (!f) return null;
-        btn.textContent = "Uploading photo...";
+        used.textContent = "Uploading photo...";
         return fresh().then(function (s) {
           return window.FKH_PHOTOS.upload({ url: URL_, headers: function () { return { apikey: KEY, Authorization: "Bearer " + s.access_token }; } },
             "visit-photos", "checkins/" + b.id + "/" + Date.now(), f);
         });
       }).then(function (path) {
-        btn.textContent = "Sending...";
+        used.textContent = "Sending...";
         return rpc("sitter_check_in", {
           p_booking: b.id, p_lat: loc ? loc.lat : null, p_lon: loc ? loc.lon : null,
           p_accuracy: loc ? loc.acc : null, p_note: note.value.trim() || null, p_photo_path: path || null, p_kind: k
         });
       }).then(function (id) {
         notify(id);
-        flash[b.id] = KINDS[k] + " sent at " + new Date().toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" }) +
+        note.value = ""; clearPhoto();
+        flash[b.id] = "\u201c" + KINDS[k] + "\u201d sent at " + new Date().toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" }) +
           (loc || k === "late" ? ". The owner can see it in their portal." : " (without location: allow location next time so the owner can see you were there).");
         return refresh();
       }).catch(function (err) {
         msg.className = "save-msg err"; msg.textContent = err.message;
-      }).then(function () { btn.disabled = false; btn.textContent = "Send update"; });
+      }).then(function () { all.forEach(function (x) { x.disabled = false; }); used.textContent = label; });
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!note.value.trim() && !chosen) { msg.className = "save-msg err"; msg.textContent = "Add a photo or a note first, or tap one of the buttons above."; return; }
+      send("visit", btn);
     });
     return form;
   }

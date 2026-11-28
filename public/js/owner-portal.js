@@ -530,7 +530,8 @@
   }
 
   // What each kind of sitter update says.
-  var KIND_TEXT = { visit: "checked in", arrived: "has arrived", done: "finished the visit", late: "is running a bit late" };
+  var KIND_TEXT = { visit: "checked in", arrived: "has arrived at your home", fed: "fed your fur kids", walked: "took them for a walk",
+    meds: "gave their medicine", all_well: "says all is well", done: "has finished and is leaving", late: "is running a bit late" };
   function checkinBox(b) {
     var cis = Array.isArray(b.checkins) ? b.checkins : [];
     var who = b.sitter ? b.sitter.first_name : "Your sitter";
