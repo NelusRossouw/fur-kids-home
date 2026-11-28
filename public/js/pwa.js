@@ -66,6 +66,48 @@
     });
   }
 
+  // New version notice. The pages keep running the code they opened with, so an
+  // app left open for days would miss updates. Every 10 minutes, and when the
+  // app comes back to the front, this checks whether the site's scripts changed
+  // and, if so, offers a one-tap update.
+  var scripts = Array.prototype.filter.call(document.scripts, function (s) {
+    return s.src && new URL(s.src).origin === location.origin && !/config\.js$/.test(s.src);
+  }).map(function (s) { return s.src.split("#")[0]; });
+  var baseline = null, lastCheck = 0, updBar = null;
+  function fingerprint() {
+    return Promise.all(scripts.map(function (u) {
+      return fetch(u, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(); return r.text(); });
+    })).then(function (texts) {
+      var t = texts.join("\n"), h = 0;
+      for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+      return t.length + ":" + h;
+    });
+  }
+  function showUpdate() {
+    if (updBar) return;
+    updBar = document.createElement("div");
+    updBar.className = "install-bar update-bar"; updBar.setAttribute("role", "status");
+    var text = document.createElement("p"); text.className = "install-text";
+    text.appendChild(document.createTextNode("A new version of " + appName + " is ready. "));
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn-small btn-solid"; btn.textContent = "Update now";
+    btn.addEventListener("click", function () { location.reload(); });
+    text.appendChild(btn);
+    updBar.appendChild(text);
+    document.body.appendChild(updBar);
+  }
+  function checkUpdate() {
+    if (!scripts.length || updBar || !navigator.onLine || document.visibilityState === "hidden" || Date.now() - lastCheck < 60000) return;
+    lastCheck = Date.now();
+    fingerprint().then(function (f) {
+      if (baseline === null) baseline = f;
+      else if (f !== baseline) showUpdate();
+    }).catch(function () {});
+  }
+  window.addEventListener("load", function () { setTimeout(checkUpdate, 3000); });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") checkUpdate(); });
+  setInterval(checkUpdate, 10 * 60000);
+
   // Offline notice.
   var off = null;
   function net() {
