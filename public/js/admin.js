@@ -751,6 +751,8 @@
         vars: function () { return bookingVars(b, sitterById(b.matched_sitter_application_id)); },
         pick: suggestedOwnerTemplate(b) }),
       customerLink(b),
+      b.customer_id && ["quoted", "paid", "completed"].indexOf(b.status) !== -1
+        ? ownerPortalBox(customerById(b.customer_id), b, b, function () { openDetail("bookings", b.id); }) : null,
       h("h3", { text: "Request" }),
       b.address_lat != null && b.address_lon != null ? h("p", { class: "contact-row" },
         h("a", { class: "btn-small btn-ghost-dark", target: "_blank", rel: "noopener",
@@ -1079,32 +1081,83 @@
       h("a", { href: "#", onclick: function (e) { e.preventDefault(); openDetail("customers", c.id); } }, c.full_name),
       n > 1 ? " · " + n + " bookings in total" : " · first booking");
   }
-  // Owner portal (/my/): does this customer have a login yet?
-  function ownerPortalBox(c, latest) {
-    if (!("user_id" in c)) return h("p", { class: "muted small", text: "Owner portal: run the owner portal SQL file in the Supabase SQL Editor to switch on owner logins." });
-    var box = h("div", { class: "wa-box" }, h("h3", { text: "Owner portal login" }));
-    if (c.user_id) {
-      box.appendChild(h("p", null, h("span", { class: "badge s-paid", text: "Has a login" }),
-        " " + firstName(c.full_name) + " can sign in at " + location.origin + "/my/" + (c.portal_linked_at ? " (since " + fmtDate(c.portal_linked_at) + ")" : "") +
-        " and sees their bookings, their sitter and the check-ins."));
-      var msg = h("span", { class: "save-msg", role: "status" });
-      box.appendChild(h("p", null, h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function (e) {
-        if (!window.confirm("Unlink this login from " + c.full_name + "? They won't see these bookings any more until the login is linked again.")) return;
-        e.target.disabled = true;
-        patch("customers", c.id, { user_id: null, portal_linked_at: null })
-          .then(function (row) { Object.assign(c, row); msg.className = "save-msg ok"; msg.textContent = "Unlinked."; })
-          .catch(function (err) { msg.className = "save-msg err"; msg.textContent = err.message; e.target.disabled = false; });
-      } }, "Unlink login"), " ", msg));
-      return box;
+  // Owner portal (/my/). Each customer can have one private link: tapping it
+  // signs them in, no invite or password. It works until 60 days after their
+  // last booking ends, and can be replaced or turned off here.
+  function ownerLink(c) {
+    return c && c.portal_link_key && c.portal_link_expires_at && new Date(c.portal_link_expires_at) > new Date()
+      ? location.origin + "/my/#k=" + c.portal_link_key : "";
+  }
+  function ownerLinkCall(c, fn, args, reopen) {
+    return api("rpc/" + fn, { method: "POST", body: args }).then(function (rows) {
+      var r = Array.isArray(rows) ? rows[0] : null;
+      if (r) { c.portal_link_key = r.link_key; c.portal_link_expires_at = r.expires_at; c.portal_link_created_at = c.portal_link_created_at || new Date().toISOString(); }
+      else { c.portal_link_key = null; c.portal_link_expires_at = null; c.portal_link_user_id = null; c.portal_link_created_at = null; }
+      reopen();
+    });
+  }
+  // c: customer; latest: their latest booking; b: the booking being viewed (optional); reopen(): redraw
+  function ownerPortalBox(c, latest, b, reopen) {
+    if (!c) return null;
+    if (!("portal_link_key" in c)) return h("p", { class: "muted small", text: "Owner portal links: run the owner portal SQL file in the Supabase SQL Editor, then press Refresh." });
+    var box = h("div", { class: "wa-box owner-link-box" }, h("h3", { text: "Owner portal link" }));
+    var msg = h("span", { class: "save-msg", role: "status" });
+    function fail(btn) { return function (err) { msg.className = "save-msg err"; msg.textContent = err.message; if (btn) btn.disabled = false; }; }
+    var link = ownerLink(c);
+    if (!link) {
+      box.appendChild(h("p", { class: "small", text: c.portal_link_key
+        ? "The link for " + firstName(c.full_name) + " has expired. Make a new one to send them."
+        : "A private link for " + firstName(c.full_name) + ": tapping it opens their bookings, their sitter and every check-in. No password needed. Send it after they've paid." }));
+      var make = h("button", { class: "btn-small btn-solid", type: "button" }, "Create owner portal link");
+      make.addEventListener("click", function () {
+        make.disabled = true; msg.className = "save-msg"; msg.textContent = "Creating...";
+        ownerLinkCall(c, "owner_portal_link", { p_customer: c.id, p_new: false }, reopen).catch(fail(make));
+      });
+      box.appendChild(h("p", null, make, " ", msg));
+    } else {
+      // Making it again moves the end date out if a newer booking needs it.
+      if (b && b.end_date && new Date(c.portal_link_expires_at) < new Date(b.end_date + "T00:00:00").getTime() + 59 * 86400000) {
+        api("rpc/owner_portal_link", { method: "POST", body: { p_customer: c.id, p_new: false } }).then(function (rows) {
+          if (rows && rows[0]) c.portal_link_expires_at = rows[0].expires_at;
+        }).catch(function () {});
+      }
+      var field = h("input", { type: "text", readonly: true, value: link, "aria-label": "Owner portal link", onclick: function (e) { e.target.select(); } });
+      box.appendChild(h("p", { class: "small" }, h("span", { class: "badge s-paid", text: "Link ready" }),
+        " Works until " + fmtDate(c.portal_link_expires_at) + ". Anyone with this link can see " + firstName(c.full_name) + "'s bookings, so only send it to them."));
+      box.appendChild(field);
+      box.appendChild(h("div", { class: "contact-row" }, copyButton(function () { return link; })));
+      var wa = waComposer({ audience: "owner", phone: c.phone ? "+" + c.phone : latest.phone, ok: c.whatsapp_ok !== false,
+        to: firstName(c.full_name), pick: "owner_portal_link",
+        vars: function () {
+          var v = b ? bookingVars(b, sitterById(b.matched_sitter_application_id)) : { owner_name: firstName(c.full_name) };
+          v.owner_portal_link = link; return v;
+        } });
+      if (wa) box.appendChild(wa);
+      var renew = h("button", { class: "btn-small btn-ghost-dark", type: "button" }, "Make a new link");
+      renew.addEventListener("click", function () {
+        if (!window.confirm("Make a new link for " + c.full_name + "? The old link stops working straight away, so send them the new one.")) return;
+        renew.disabled = true;
+        ownerLinkCall(c, "owner_portal_link", { p_customer: c.id, p_new: true }, reopen).catch(fail(renew));
+      });
+      var off = h("button", { class: "btn-small btn-ghost-dark", type: "button" }, "Turn off link");
+      off.addEventListener("click", function () {
+        if (!window.confirm("Turn off the link for " + c.full_name + "? It stops working straight away.")) return;
+        off.disabled = true;
+        ownerLinkCall(c, "revoke_owner_portal_link", { p_customer: c.id }, reopen).catch(fail(off));
+      });
+      box.appendChild(h("p", { class: "contact-row" }, renew, off, msg));
     }
-    var email = c.email || latest.email;
-    box.appendChild(h("p", { class: "small", text: email
-      ? "No login yet. To give " + firstName(c.full_name) + " one: Supabase > Authentication > Users > Invite user, with " + email +
-        ". Their login links to this customer by email when they first sign in. Then send the WhatsApp below."
-      : "No login yet. Add an email address under Details and notes first: the login links to this customer by email." }));
-    if (email) box.appendChild(waComposer({ audience: "owner", phone: c.phone ? "+" + c.phone : latest.phone, ok: c.whatsapp_ok !== false,
-      to: firstName(c.full_name), pick: "owner_portal_invite",
-      vars: function () { return { owner_name: firstName(c.full_name), owner_portal_link: location.origin + "/my/" }; } }));
+    // Email logins (invited in Supabase) still work too.
+    if (c.user_id) {
+      var unlink = h("button", { class: "btn-small btn-ghost-dark", type: "button" }, "Unlink email login");
+      unlink.addEventListener("click", function () {
+        if (!window.confirm("Unlink the email login from " + c.full_name + "? They won't see these bookings with it any more.")) return;
+        unlink.disabled = true;
+        patch("customers", c.id, { user_id: null, portal_linked_at: null }).then(function (row) { Object.assign(c, row); reopen(); }).catch(fail(unlink));
+      });
+      box.appendChild(h("p", { class: "small muted" }, "Also has an email and password login" +
+        (c.portal_linked_at ? " (since " + fmtDate(c.portal_linked_at) + ")" : "") + ". ", unlink));
+    }
     return box;
   }
   function customerDetail(c) {
@@ -1120,7 +1173,7 @@
         whatsapp_ok: c.whatsapp_ok }, "Hi " + firstName(c.full_name) + ", it's Fur Kids Home Sitters."),
       facts([["Email", c.email], ["Phone", c.phone ? "+" + c.phone : ""], ["Latest address", latest.street_address],
         ["Vet", [latest.vet_name, latest.vet_phone].filter(Boolean).join(", ")]]),
-      ownerPortalBox(c, latest));
+      ownerPortalBox(c, latest, null, function () { openDetail("customers", c.id); }));
 
     if (pets.length) {
       wrap.appendChild(h("h3", { text: "Pets" }));
@@ -2265,7 +2318,7 @@
       reference: b.sitter_payout_reference || "", sitter_name: sitterFirst(s),
       payment_link: b.pay_token && b.status !== "paid" && b.status !== "completed" ? location.origin + "/pay/?t=" + b.pay_token : "",
       review_link: state.reviewsReady && b.review_token && !reviewed ? location.origin + "/leave-a-review.html?t=" + b.review_token : "",
-      portal_link: portalLink(), owner_portal_link: location.origin + "/my/"
+      portal_link: portalLink(), owner_portal_link: ownerLink(b.customer_id && customerById(b.customer_id))
     };
   }
   function sitterVars(s) { return { sitter_name: sitterFirst(s), portal_link: portalLink() }; }
@@ -2338,7 +2391,7 @@
     dates: "12 Dec 2026 to 19 Dec 2026", start_date: "12 Dec 2026", end_date: "19 Dec 2026", suburb: "Durbanville",
     amount: "R2 660", payout: "R1 862", reference: "FKH Thandi 1219", sitter_name: "Thandi",
     payment_link: "https://fur-kids-home.pages.dev/pay/?t=...", review_link: "https://fur-kids-home.pages.dev/leave-a-review.html?t=...",
-    portal_link: "https://fur-kids-home.pages.dev/sitter/", owner_portal_link: "https://fur-kids-home.pages.dev/my/"
+    portal_link: "https://fur-kids-home.pages.dev/sitter/", owner_portal_link: "https://fur-kids-home.pages.dev/my/#k=..."
   };
   function templatesView() {
     var wrap = h("div", { class: "rates" });

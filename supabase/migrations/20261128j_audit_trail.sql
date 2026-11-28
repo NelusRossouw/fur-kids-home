@@ -36,7 +36,8 @@ alter table public.audit_log add constraint audit_log_actor_kind_check
   check (actor_kind in ('admin', 'sitter', 'owner', 'user', 'website', 'system'));
 -- The trigger below looks up owner logins, so make sure that column exists.
 alter table public.customers
-  add column if not exists user_id uuid unique references auth.users (id) on delete set null;
+  add column if not exists user_id uuid unique references auth.users (id) on delete set null,
+  add column if not exists portal_link_user_id uuid unique references auth.users (id) on delete set null;
 create index if not exists audit_log_at_idx on public.audit_log (at desc);
 create index if not exists audit_log_tx_idx on public.audit_log (tx);
 
@@ -74,7 +75,7 @@ begin
   kind := case
     when uid is not null and exists (select 1 from public.profiles p where p.id = uid and p.role = 'admin') then 'admin'
     when uid is not null and exists (select 1 from public.sitter_applications s where s.user_id = uid) then 'sitter'
-    when uid is not null and exists (select 1 from public.customers c where c.user_id = uid) then 'owner'
+    when uid is not null and exists (select 1 from public.customers c where c.user_id = uid or c.portal_link_user_id = uid) then 'owner'
     when uid is not null then 'user'
     when coalesce(claims ->> 'role', '') in ('anon', 'authenticated') then 'website'
     else 'system' end;
