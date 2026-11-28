@@ -7,6 +7,6 @@ window.FKH_SETTINGS = {
   email: "hello@furkidshome.co.za",
   bookingsEmail: "bookings@furkidshome.co.za",
   sittersEmail: "sitters@furkidshome.co.za",
-  facebookUrl: "https://www.facebook.com/",          // TODO: replace with the Page link
+  facebookUrl: "https://www.facebook.com/share/1FdB7pq8ZE/",
   instagramUrl: "https://www.instagram.com/furkidshomesitters/"
 };
