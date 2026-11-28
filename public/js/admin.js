@@ -32,7 +32,8 @@
     filter: { bookings: "open", sitters: "open", messages: "open" },
     search: "",
     bookings: [], sitters: [], messages: [], checkins: [],
-    suburbs: {}, services: {}
+    suburbs: {}, services: {},
+    serviceRows: [], extras: [], rates: null   // Rates tab (null until the rates SQL has been run)
   };
 
   // ---------------------------------------------------------------- helpers
@@ -226,15 +227,19 @@
     status("Loading...", "info");
     return Promise.all([
       api("suburbs?select=slug,name&order=name"),
-      api("service_types?select=code,name"),
+      api("service_types?select=*&order=sort_order,id"),
       api("booking_requests?select=*&order=created_at.desc&limit=1000"),
       api("sitter_applications?select=*&order=created_at.desc&limit=1000"),
       api("contact_messages?select=*&order=created_at.desc&limit=1000"),
       // Check-ins come from the sitter portal; an empty list if that isn't set up yet.
-      api("checkins?select=*&order=created_at.desc&limit=2000").catch(function () { return []; })
+      api("checkins?select=*&order=created_at.desc&limit=2000").catch(function () { return []; }),
+      // Rates: empty until the rates SQL has been run.
+      api("rate_settings?select=*&id=eq.1").catch(function () { return []; }),
+      api("price_extras?select=*&order=sort_order,id").catch(function () { return []; })
     ]).then(function (r) {
       state.suburbs = {}; r[0].forEach(function (s) { state.suburbs[s.slug] = s.name; });
       state.services = {}; r[1].forEach(function (s) { state.services[s.code] = s.name; });
+      state.serviceRows = r[1]; state.rates = (r[6] && r[6][0]) || null; state.extras = r[7] || [];
       state.bookings = r[2]; state.sitters = r[3]; state.messages = r[4]; state.checkins = r[5] || [];
       status("");
       render();
@@ -268,6 +273,43 @@
     var d = b.address_lat != null && s.address_lat != null ? sitterDistance(s, b) : null;
     if (d != null && s.travel_km) return d <= s.travel_km;
     return !!(b.suburb_slug && (s.suburbs_covered || []).indexOf(b.suburb_slug) !== -1);
+  }
+
+  // ---------------------------------------------------------------- pricing
+  function sitterSharePct() { return state.rates ? 100 - Number(state.rates.commission_pct) : null; }
+  function serviceRow(code) { return state.serviceRows.filter(function (s) { return s.code === code; })[0]; }
+  // Units charged (nights, days or visits) and trips the sitter drives for this booking.
+  function bookingUnits(b) {
+    var n = nights(b.start_date, b.end_date);
+    if (b.service_code === "house_sit") return { units: Math.max(n, 1), trips: 1, label: Math.max(n, 1) === 1 ? "night" : "nights" };
+    var days = n + 1;
+    var perDay = b.service_code === "drop_in_twice_daily" ? 2 : 1;
+    return { units: days, trips: days * perDay, label: days === 1 ? "day" : "days" };
+  }
+  // Travel charge from the sitter's home to the owner's house, using the Rates settings.
+  // Straight-line km, so it slightly under-counts the real drive.
+  function travelFor(s, b) {
+    var r = state.rates, d = s ? sitterDistance(s, b) : null;
+    if (!r || d == null) return null;
+    var km = Math.max(0, d - Number(r.travel_free_km)) * (r.travel_round_trip ? 2 : 1);
+    var perTrip = Math.round(km * Number(r.travel_per_km));
+    var t = bookingUnits(b).trips;
+    return { perTrip: perTrip, trips: t, total: perTrip * t, km: km };
+  }
+  function fmtTravel(t) {
+    if (!t) return "";
+    if (!t.total) return "Free (within free km)";
+    return rand(t.total) + (t.trips > 1 ? " (" + rand(t.perTrip) + " × " + t.trips + " trips)" : "");
+  }
+  // Suggested quote and payout: base price × units + travel. Extras are added by hand.
+  function suggestPrice(s, b) {
+    var svc = serviceRow(b.service_code), share = sitterSharePct();
+    if (!svc || svc.price == null || share == null) return null;
+    var u = bookingUnits(b), base = Number(svc.price) * u.units, tr = travelFor(s, b);
+    var travel = tr ? tr.total : 0;
+    var sitterTravel = state.rates.travel_to_sitter ? travel : Math.round(travel * share / 100);
+    return { base: base, units: u, price: Number(svc.price), travel: travel, quote: base + travel,
+      payout: Math.round(base * share / 100) + sitterTravel, share: share };
   }
 
   // Private photos: short-lived signed links, fetched with the admin's login.
@@ -363,11 +405,14 @@
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) {
       t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab));
     });
+    // The list tools (filters, search, export) don't apply to the Rates screen.
+    $("search").hidden = $("export").hidden = tab === "rates";
     renderChips(); renderList();
   }
 
   function renderChips() {
     var box = $("chips"); box.textContent = "";
+    if (!FILTERS[state.tab]) return;
     FILTERS[state.tab].forEach(function (f) {
       box.appendChild(h("button", { class: "chip", type: "button", "aria-pressed": String(state.filter[state.tab] === f[0]), onclick: function () {
         state.filter[state.tab] = f[0]; renderChips(); renderList();
@@ -391,6 +436,7 @@
 
   function renderList() {
     var list = $("list"); list.textContent = "";
+    if (state.tab === "rates") { list.appendChild(ratesView()); return; }
     var rows = currentRows();
     if (!rows.length) { list.appendChild(h("p", { class: "empty", text: "Nothing here yet." })); return; }
     rows.forEach(function (r) {
@@ -528,7 +574,7 @@
         out: d != null && s.travel_km ? d > s.travel_km : null };
     }).sort(function (x, y) { return (x.d == null ? 1e9 : x.d) - (y.d == null ? 1e9 : y.d); });
     var table = h("table", { class: "dist-table" },
-      h("thead", null, h("tr", null, h("th", { text: "Sitter" }), h("th", { text: "Distance" }), h("th", { text: "Travels" }), h("th", { text: "Fit" }), h("th"))),
+      h("thead", null, h("tr", null, h("th", { text: "Sitter" }), h("th", { text: "Distance" }), h("th", { text: "Travels" }), state.rates ? h("th", { text: "Travel charge" }) : null, h("th", { text: "Fit" }), h("th"))),
       h("tbody", null, rows.map(function (r) {
         var flags = [];
         if (!r.svc) flags.push(h("span", { class: "badge s-cancelled", text: "Doesn't offer " + serviceName(b.service_code).toLowerCase() }));
@@ -539,6 +585,7 @@
           h("td", { text: r.s.full_name }),
           h("td", { text: r.d == null ? "Unknown" : "≈ " + fmtKm(r.d) }),
           h("td", { text: r.s.travel_km ? r.s.travel_km + " km" : "Not given" }),
+          state.rates ? h("td", { text: r.d == null ? "Unknown" : fmtTravel(travelFor(r.s, b)) }) : null,
           h("td", null, h("div", { class: "flags" }, flags)),
           h("td", null, h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { choose(r.s.id); } }, "Choose")));
       })));
@@ -660,9 +707,27 @@
     }
     sel.addEventListener("change", updateSitterInfo); updateSitterInfo();
 
+    // Suggested price from the Rates screen, for the chosen sitter.
+    var suggestLine = h("div", { class: "margin-line suggest" });
+    function updateSuggest() {
+      suggestLine.textContent = "";
+      var g = suggestPrice(sitterById(sel.value), b);
+      if (!g) return;
+      var parts = ["Suggested: ", h("b", { text: rand(g.quote) }), " = " + g.units.units + " " + g.units.label + " × " + rand(g.price)];
+      if (g.travel) parts.push(" + " + rand(g.travel) + " travel");
+      else if (!sel.value) parts.push(" (pick a sitter to add travel)");
+      parts.push(". Sitter gets ", h("b", { text: rand(g.payout) }), " (" + g.share + "%" + (g.travel && state.rates.travel_to_sitter ? " plus all travel" : "") + "). Add extras by hand. ");
+      parts.push(h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () {
+        f.quoted.value = g.quote; f.payout.value = g.payout; updateMargin();
+      } }, "Use these amounts"));
+      append(suggestLine, parts);
+    }
+    sel.addEventListener("change", updateSuggest); updateSuggest();
+
     var row = saveRow();
     var form = h("form", { class: "edit-box" },
       h("div", { class: "field-row" }, field("Status", f.status), h("div", { class: "field" }, h("label", { text: "Sitter" }), sel, sitterInfo)),
+      suggestLine,
       h("div", { class: "field-row" }, field("Price quoted to owner (R)", f.quoted), field("Yoco payment reference", f.yoco)),
       h("div", { class: "field-row" }, field("Owner paid on", f.paid), field("Sitter payout (R)", f.payout)),
       marginLine,
@@ -797,6 +862,187 @@
     }, "messages");
     wrap.appendChild(form);
     return wrap;
+  }
+
+  // ---------------------------------------------------------------- rates
+  // Prices, extras, sitter share and travel. Saved straight to the database;
+  // the public services page reads them from there.
+  function ratesView() {
+    var wrap = h("div", { class: "rates" });
+    if (!state.rates) {
+      wrap.appendChild(h("div", { class: "panel" }, h("h2", { text: "Rates" }),
+        h("p", { text: "The rates tables aren't in the database yet. Run the rates SQL file in the Supabase SQL Editor, then press Refresh." })));
+      return wrap;
+    }
+    wrap.appendChild(settingsBox());
+    wrap.appendChild(servicesBox());
+    wrap.appendChild(extrasBox());
+    return wrap;
+  }
+  function numIn(v, step, max) {
+    return h("input", { type: "number", min: "0", max: max || null, step: step || "1", inputmode: "decimal", value: v == null ? "" : Number(v) });
+  }
+  function savedBy(btn, msg, work) {
+    btn.disabled = true; msg.className = "save-msg"; msg.textContent = "Saving...";
+    return Promise.resolve().then(work).then(function () {
+      msg.className = "save-msg ok"; msg.textContent = "Saved";
+    }).catch(function (err) {
+      msg.className = "save-msg err"; msg.textContent = err.message;
+    }).then(function () { btn.disabled = false; });
+  }
+  function pct(v, label) {
+    var n = num(v, label);
+    if (n == null || n > 100) throw new Error(label + " must be between 0 and 100");
+    return n;
+  }
+
+  function settingsBox() {
+    var r = state.rates;
+    var share = numIn(100 - Number(r.commission_pct), "1", "100");
+    var perKm = numIn(r.travel_per_km, "0.5"), freeKm = numIn(r.travel_free_km, "0.5");
+    var round = h("input", { type: "checkbox", checked: r.travel_round_trip });
+    var toSitter = h("input", { type: "checkbox", checked: r.travel_to_sitter });
+    var cancel = numIn(r.cancellation_share_pct, "1", "100");
+    var line = h("p", { class: "margin-line" });
+    function upd() {
+      var sh = Number(share.value), ex = state.serviceRows.filter(function (x) { return x.code === "house_sit"; })[0];
+      line.textContent = "";
+      if (share.value === "" || isNaN(sh)) return;
+      append(line, ["Sitter keeps ", h("b", { text: sh + "%" }), ", you keep ", h("b", { text: (100 - sh) + "%" }),
+        ex && ex.price != null ? ". On a " + rand(ex.price) + " house-sit night the sitter gets " + rand(Math.round(ex.price * sh / 100)) + "." : "."]);
+      var km = 10, pk = Number(perKm.value) || 0, fk = Number(freeKm.value) || 0;
+      append(line, [h("br"), "Travel example: a sitter " + km + " km away is charged " +
+        rand(Math.round(Math.max(0, km - fk) * (round.checked ? 2 : 1) * pk)) + " per trip."]);
+    }
+    [share, perKm, freeKm, round].forEach(function (i) { i.addEventListener("input", upd); i.addEventListener("change", upd); });
+    upd();
+    var msg = h("span", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn-small btn-solid", type: "submit" }, "Save settings");
+    var form = h("form", { class: "edit-box" },
+      h("h2", { class: "rates-h", text: "Sitter share and travel" }),
+      h("div", { class: "field-row" }, field("Sitter's share of the price (%)", share, "The rest is your commission."),
+        field("Sitter's share of cancellation fees (%)", cancel)),
+      line,
+      h("div", { class: "field-row" }, field("Travel charge per km (R)", perKm, "On the distance from the sitter's home to the owner's house."),
+        field("Free km", freeKm, "No travel charge for this many km.")),
+      h("div", { class: "checks" },
+        h("label", null, round, "Charge the drive there and back ", h("small", { text: "(per visit, or once per house sit)" })),
+        h("label", null, toSitter, "Sitter keeps all of the travel charge ", h("small", { text: "(otherwise it's split like the price)" }))),
+      h("div", { class: "save-row" }, btn, msg));
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      savedBy(btn, msg, function () {
+        var body = {
+          commission_pct: 100 - pct(share.value, "Sitter's share"),
+          cancellation_share_pct: pct(cancel.value, "Cancellation share"),
+          travel_per_km: num(perKm.value, "Travel per km") || 0,
+          travel_free_km: num(freeKm.value, "Free km") || 0,
+          travel_round_trip: round.checked, travel_to_sitter: toSitter.checked
+        };
+        return patch("rate_settings", 1, body).then(function (row) { state.rates = row; });
+      });
+    });
+    return form;
+  }
+
+  function servicesBox() {
+    var rows = state.serviceRows.map(function (sv) {
+      return { sv: sv, name: h("input", { type: "text", maxlength: "60", value: sv.name, "aria-label": "Name" }),
+        price: numIn(sv.price, "5"), unit: h("input", { type: "text", maxlength: "80", value: sv.unit_label || "", "aria-label": "Unit" }),
+        min: numIn(sv.guide_price_min, "5"), max: numIn(sv.guide_price_max, "5"),
+        active: h("input", { type: "checkbox", checked: sv.active, "aria-label": "Offered" }) };
+    });
+    var table = h("table", { class: "dist-table rates-table" },
+      h("thead", null, h("tr", null, ["Service", "Price (R)", "Charged", "Sitter gets", "Guide from", "Guide to", "Offered"].map(function (t) { return h("th", { text: t }); }))),
+      h("tbody", null, rows.map(function (r) {
+        var gets = h("td", { class: "muted" });
+        function upd() { var sh = sitterSharePct(); gets.textContent = r.price.value !== "" && sh != null ? rand(Math.round(Number(r.price.value) * sh / 100)) : ""; }
+        r.price.addEventListener("input", upd); upd();
+        return h("tr", null, h("td", null, r.name), h("td", null, r.price), h("td", null, r.unit), gets,
+          h("td", null, r.min), h("td", null, r.max), h("td", null, r.active));
+      })));
+    var msg = h("span", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn-small btn-solid", type: "submit" }, "Save prices");
+    var form = h("form", { class: "edit-box" },
+      h("h2", { class: "rates-h", text: "Service prices" }),
+      h("p", { class: "muted small", text: "Prices include up to 2 pets from the same home. The website's Services page shows the price and the Charged text." }),
+      h("div", { class: "table-scroll" }, table), h("div", { class: "save-row" }, btn, msg));
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      savedBy(btn, msg, function () {
+        var jobs = rows.map(function (r) {
+          var body = { name: r.name.value.trim(), price: num(r.price.value, "Price"), unit_label: r.unit.value.trim() || null,
+            guide_price_min: num(r.min.value, "Guide from"), guide_price_max: num(r.max.value, "Guide to"), active: r.active.checked };
+          if (!body.name) throw new Error("Every service needs a name");
+          if (body.price == null) throw new Error("Every service needs a price");
+          if (body.guide_price_min == null || body.guide_price_max == null || body.guide_price_max < body.guide_price_min)
+            throw new Error(body.name + ": the guide range needs a from and a higher to");
+          return { id: r.sv.id, body: body };
+        });
+        return Promise.all(jobs.map(function (j) { return patch("service_types", j.id, j.body); })).then(function (saved) {
+          state.serviceRows = saved.sort(function (a, b) { return a.sort_order - b.sort_order || a.id - b.id; });
+          state.services = {}; saved.forEach(function (x) { state.services[x.code] = x.name; });
+        });
+      });
+    });
+    return form;
+  }
+
+  var EXTRA_KINDS = [["fixed", "Rand amount"], ["percent", "Surcharge %"], ["free", "Free (included)"]];
+  function extrasBox() {
+    var tbody = h("tbody");
+    var rows = [];
+    function addRow(x) {
+      var r = { x: x,
+        name: h("input", { type: "text", maxlength: "120", value: x.name || "", "aria-label": "Extra" }),
+        kind: select(EXTRA_KINDS, x.kind || "fixed"),
+        amount: numIn(x.amount, "1"),
+        unit: h("input", { type: "text", maxlength: "80", value: x.unit_label || "", "aria-label": "Unit", placeholder: "e.g. per pet, per visit" }),
+        rule: h("input", { type: "text", maxlength: "400", value: x.rule || "", "aria-label": "Note" }),
+        active: h("input", { type: "checkbox", checked: x.active !== false, "aria-label": "In use" }) };
+      r.kind.setAttribute("aria-label", "Type");
+      function upd() { r.amount.disabled = r.kind.value === "free"; }
+      r.kind.addEventListener("change", upd); upd();
+      rows.push(r);
+      tbody.appendChild(h("tr", null, h("td", null, r.name), h("td", null, r.kind), h("td", null, r.amount),
+        h("td", null, r.unit), h("td", null, r.rule), h("td", null, r.active)));
+      return r;
+    }
+    state.extras.forEach(addRow);
+    var table = h("table", { class: "dist-table rates-table" },
+      h("thead", null, h("tr", null, ["Extra", "Type", "Amount", "Charged", "Note", "In use"].map(function (t) { return h("th", { text: t }); }))), tbody);
+    var msg = h("span", { class: "save-msg", role: "status" });
+    var btn = h("button", { class: "btn-small btn-solid", type: "submit" }, "Save extras");
+    var add = h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { addRow({ kind: "fixed", active: true }).name.focus(); } }, "Add an extra");
+    var form = h("form", { class: "edit-box" },
+      h("h2", { class: "rates-h", text: "Extras and surcharges" }),
+      h("p", { class: "muted small", text: "Untick \"In use\" to hide an extra from the website without losing it. A surcharge % of 25 means 25% on top." }),
+      h("div", { class: "table-scroll" }, table), h("div", { class: "save-row" }, btn, add, msg));
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      savedBy(btn, msg, function () {
+        var jobs = rows.filter(function (r) { return r.x.id || r.name.value.trim(); }).map(function (r) {
+          var body = { name: r.name.value.trim(), kind: r.kind.value,
+            amount: r.kind.value === "free" ? 0 : num(r.amount.value, "Amount"),
+            unit_label: r.unit.value.trim() || null, rule: r.rule.value.trim() || null, active: r.active.checked };
+          if (!body.name) throw new Error("Every extra needs a name");
+          if (body.amount == null) throw new Error(body.name + " needs an amount");
+          if (body.kind === "percent" && body.amount > 100) throw new Error(body.name + ": a surcharge can't be over 100%");
+          return { r: r, body: body };
+        });
+        var maxSort = state.extras.reduce(function (m, x) { return Math.max(m, x.sort_order || 0); }, 0);
+        return Promise.all(jobs.map(function (j, i) {
+          if (j.r.x.id) return patch("price_extras", j.r.x.id, j.body);
+          j.body.code = (j.body.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "extra") + "_" + Date.now().toString(36) + i;
+          j.body.sort_order = maxSort + 10 * (i + 1);
+          return api("price_extras", { method: "POST", body: j.body, prefer: "return=representation" }).then(function (rs) { return rs[0]; });
+        })).then(function (saved) {
+          saved.forEach(function (x, i) { jobs[i].r.x = x; });
+          state.extras = saved.sort(function (a, b) { return a.sort_order - b.sort_order || a.id - b.id; });
+        });
+      });
+    });
+    return form;
   }
 
   // ---------------------------------------------------------------- export
