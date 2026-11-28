@@ -1,4 +1,4 @@
-/* Fur Kids Home Sitters - makes the admin dashboard and sitter portal
+/* Fur Kids Home Sitters - makes the admin dashboard, sitter portal and owner portal
    installable as a phone app ("Add to Home Screen").
    Registers the service worker, offers an Install button where the browser
    supports it, shows iPhone instructions in Safari, and shows a bar when the
@@ -32,7 +32,8 @@
   }
   function hide() { if (bar) { bar.remove(); bar = null; } }
 
-  var appName = location.pathname.indexOf("/sitter") === 0 ? "the sitter app" : "the admin app";
+  var appName = location.pathname.indexOf("/sitter") === 0 ? "the sitter app"
+    : location.pathname.indexOf("/my") === 0 ? "the Fur Kids app" : "the admin app";
 
   // Android, Chrome and Edge: the browser's own install prompt, behind our button.
   window.addEventListener("beforeinstallprompt", function (e) {

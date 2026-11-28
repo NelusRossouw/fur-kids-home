@@ -2,6 +2,14 @@
 (function () {
   var S = window.FKH_SETTINGS || {};
 
+  // Login emails (invites and password resets) open the site's home page when
+  // Supabase sends people to the Site URL. Pass them on to the owner portal,
+  // which signs them in (and hands sitters on to the sitter portal).
+  if (/(^#|&)(access_token|error_description)=/.test(location.hash) && location.pathname.indexOf("/my/") !== 0) {
+    location.replace("/my/" + location.hash);
+    return;
+  }
+
   // Mobile menu
   var toggle = document.querySelector(".nav-toggle");
   var nav = document.getElementById("site-nav");

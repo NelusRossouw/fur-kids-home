@@ -24,6 +24,7 @@ public/                 The website itself (this is what gets hosted)
   404.html              Page not found
   admin/index.html      Private admin dashboard (sign-in only, not linked from the site)
   sitter/index.html     Sitter portal: approved sitters see their bookings and check in
+  my/index.html         Owner portal: pet owners see their bookings, sitter and live check-ins
   css/styles.css        All styles and brand colours
   js/settings.js        WhatsApp number, emails, social links  <- edit this
   js/site.js            Menu, WhatsApp/email links
@@ -34,6 +35,7 @@ public/                 The website itself (this is what gets hosted)
   js/pets.js            Pet list (name, type, age, photo) on the booking form
   js/photos.js          Shrinks and uploads photos to private storage
   js/sitter-portal.js   The sitter portal
+  js/owner-portal.js    The owner portal
   js/config.example.js  Example of the generated Supabase config
   img/                  Logos and the social sharing image
   _headers              Security headers (Cloudflare Pages / Netlify)
@@ -177,6 +179,29 @@ off until email is set up:
 2. Supabase > Edge Functions: deploy `notify-checkin` (or ask Claude), then under **Secrets** add
    `RESEND_API_KEY`, `NOTIFY_FROM` = `Fur Kids Home Sitters <bookings@furkidshome.co.za>` and
    `ADMIN_EMAIL` = `bookings@furkidshome.co.za`.
+
+## Owner portal (pet owners)
+
+Pet owners sign in at `/my/` (linked as "Pet owner sign in" in every page footer). They see:
+
+- every booking linked to their customer record, with its status and, while it's waiting for payment, a **Pay now** button
+- once a booking is **paid**: the sitter's name, photo, short intro, completed checks, rating (from the minimum number of reviews), and Call / WhatsApp buttons
+- every check-in: date, time, the sitter's note, the photo, and whether the sitter was at the house. The page checks for new check-ins every 30 seconds while it's open (and straight away when the owner comes back to it), so there's no need to WhatsApp the owner after each visit
+- after a completed booking: a **Rate your sitter** button (until they've left a review)
+
+They never see the sitter's payout, address or exact location, or any admin notes. Everything comes through the
+`claim_customer_profile()` and `my_bookings()` database functions, which only return that owner's own bookings.
+The owner portal can be installed on a phone like the sitter app ("Fur Kids").
+
+**Setup:** run `supabase/migrations/20261128l_owner_portal.sql` once in the Supabase SQL Editor, then run the audit trail
+SQL again. In **Authentication > URL Configuration**, add `https://fur-kids-home.pages.dev/my/` and
+`https://furkidshome.co.za/my/` to the Redirect URLs.
+
+**Giving an owner a login:** in Supabase go to **Authentication > Users > Invite user** and enter the email on their
+customer record. When they open the invite and choose a password, the login links to that customer by email. Then open
+the customer in the admin and send the **Owner portal invite** WhatsApp. The customer page shows whether they have a
+login, and has an **Unlink login** button if one was linked by mistake. Invite emails that open the home page are passed
+on to `/my/` automatically; a sitter's login that lands there is handed on to `/sitter/`.
 
 ## Rates (prices, extras, sitter share, travel)
 

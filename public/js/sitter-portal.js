@@ -496,7 +496,7 @@
         return text ? h("a", { class: "btn-small btn-wa", href: "https://wa.me/" + wa + "?text=" + encodeURIComponent(text), target: "_blank", rel: "noopener" }, t.name) : null;
       }).filter(Boolean);
       if (btns.length) {
-        c.appendChild(h("p", { class: "small muted", text: "Quick WhatsApp message to " + (b.owner_first_name || "the owner") + " (you can change it before sending):" }));
+        c.appendChild(h("p", { class: "small muted", text: "Quick WhatsApp message to " + (b.owner_first_name || "the owner") + ", for anything your check-in note doesn't cover (you can change it before sending):" }));
         c.appendChild(h("div", { class: "quick-msgs" }, btns));
       }
     }
@@ -648,7 +648,7 @@
     var btn = h("button", { class: "btn btn-primary btn-block", type: "submit" }, "Check in now");
     var form = h("form", { class: "edit-box checkin-form" },
       h("h4", { text: "Check in" }),
-      h("p", { class: "muted small", text: "Do this at every visit. We record the time and your location, and let the owner know." }),
+      h("p", { class: "muted small", text: "Do this at every visit. We record the time and your location. The owner sees your check-in, note and photo in their Fur Kids login straight away, so there's no need to WhatsApp them after every visit." }),
       h("div", { class: "field" }, h("span", { class: "field-label", text: "Photo (recommended)" }), photoRow, pnote, preview),
       h("div", { class: "field" }, h("label", { text: "Note" }), note),
       btn, msg);
