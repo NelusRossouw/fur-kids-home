@@ -37,7 +37,8 @@
     ratings: [], ratingsReady: false,          // sitters' ratings of owners (false until the ratings SQL has been run)
     suburbs: {}, services: {},
     serviceRows: [], extras: [], rates: null,  // Rates tab (null until the rates SQL has been run)
-    banks: null                                // sitter bank details by sitter id (null until that SQL has been run)
+    banks: null,                               // sitter bank details by sitter id (null until that SQL has been run)
+    unavail: [], unavailReady: false           // sitters' days off (false until the sitter availability SQL has been run)
   };
 
   // ---------------------------------------------------------------- helpers
@@ -283,7 +284,9 @@
       api("customers?select=*&order=created_at.desc&limit=5000").catch(function () { return null; }),
       api("owner_reviews?select=*&order=created_at.desc&limit=2000").catch(function () { return null; }),
       api("message_templates?select=*&order=sort_order,id").catch(function () { return null; }),
-      api("customer_ratings?select=*&order=created_at.desc&limit=5000").catch(function () { return null; })
+      api("customer_ratings?select=*&order=created_at.desc&limit=5000").catch(function () { return null; }),
+      // Sitters' days off: null until the sitter availability SQL has been run.
+      api("sitter_unavailable_days?select=*&order=start_date&limit=5000").catch(function () { return null; })
     ]).then(function (r) {
       state.suburbs = {}; r[0].forEach(function (s) { state.suburbs[s.slug] = s.name; });
       state.services = {}; r[1].forEach(function (s) { state.services[s.code] = s.name; });
@@ -293,6 +296,7 @@
       state.reviewsReady = !!r[10]; state.reviews = r[10] || [];
       state.templatesReady = !!r[11]; state.templateRows = r[11] || [];
       state.ratingsReady = !!r[12]; state.ratings = r[12] || [];
+      state.unavailReady = !!r[13]; state.unavail = r[13] || [];
       state.bookings = r[2]; state.sitters = r[3]; state.messages = r[4]; state.checkins = r[5] || [];
       status("");
       render();
@@ -485,7 +489,7 @@
       t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab));
     });
     // The list tools (filters, search, export) don't apply to the Rates screen.
-    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun" || tab === "stats" || tab === "whatsapp" || tab === "history";
+    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun" || tab === "stats" || tab === "whatsapp" || tab === "history" || tab === "calendar";
 
     renderChips(); renderList();
   }
@@ -522,6 +526,7 @@
     if (state.tab === "stats") { list.appendChild(statsView()); return; }
     if (state.tab === "whatsapp") { list.appendChild(templatesView()); return; }
     if (state.tab === "history") { list.appendChild(historyView()); return; }
+    if (state.tab === "calendar") { list.appendChild(calendarView()); return; }
     var rows = currentRows();
     if (!rows.length) { list.appendChild(h("p", { class: "empty", text: "Nothing here yet." })); return; }
     rows.forEach(function (r) {
@@ -786,7 +791,9 @@
     function optLabel(s) {
       var d = sitterDistance(s, b);
       var out = d != null && s.travel_km && d > s.travel_km;
-      return s.full_name + (d != null ? " (about " + fmtKm(d) + (out ? ", outside their " + s.travel_km + " km" : "") + ")" : "");
+      var busy = sitterBusyFor(s.id, b);
+      return s.full_name + (d != null ? " (about " + fmtKm(d) + (out ? ", outside their " + s.travel_km + " km" : "") + ")" : "") +
+        (busy ? " – " + busy : "");
     }
     var sel = h("select");
     sel.appendChild(h("option", { value: "" }, "No sitter yet"));
@@ -943,6 +950,7 @@
         ["Pets", pets(s.pet_types)],
         ["Own transport", s.has_transport ? "Yes" : "No"],
         ["Availability", s.availability],
+        ["Days off", state.unavailReady ? (upcomingDaysOff(s.id).map(function (u) { return rangeText(u.start_date, u.end_date) + (u.note ? " (" + u.note + ")" : ""); }).join("; ") || "None coming up") : null],
         ["Experience", s.experience],
         ["About", s.about],
         ["Email", s.email],
@@ -2206,11 +2214,342 @@
     if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
   }
 
+  // ---------------------------------------------------------------- calendar
+  // One view of booking requests by date and of each approved sitter's days:
+  // available, booked on a sitting, or not available (days off they marked in
+  // the sitter portal, or that an admin added). Tap a day for the details.
+  var CAL_BOOKING_KEYS = [
+    ["c-new", "New request", function (b) { return b.status === "new"; }],
+    ["c-arr", "Being arranged", function (b) { return b.status === "contacted" || b.status === "matched" || b.status === "quoted"; }],
+    ["c-paid", "Confirmed (paid)", function (b) { return b.status === "paid"; }],
+    ["c-done", "Completed", function (b) { return b.status === "completed"; }],
+    ["c-cancel", "Cancelled", function (b) { return b.status === "cancelled" || b.status === "spam"; }]
+  ];
+  var CAL_SITTER_KEYS = [["a-free", "Available"], ["a-booked", "Booked on a sitting"], ["a-off", "Not available"], ["a-clash", "Booked but marked not available"]];
+  var CAL_STATUS = [["open", "Open and confirmed"], ["active", "Not yet completed"], ["all", "All, including cancelled"]]
+    .concat(BOOKING_STATUSES.filter(function (s) { return s !== "spam"; }).map(function (s) { return [s, "Only " + s]; }));
+  var cal = { month: "", from: "", to: "", sitter: "", customer: "", status: "open", service: "", bookings: true, sitters: true, view: "grid", day: "" };
+
+  function dAdd(s, n) { var d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function dDay(s) { return (new Date(s + "T12:00:00Z").getUTCDay() + 6) % 7; } // Monday = 0
+  function dLong(s) { return new Date(s + "T12:00:00Z").toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }); }
+  function dShort(s) { return new Date(s + "T12:00:00Z").toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }); }
+  function monthName(k) { var p = k.split("-"); return new Date(Date.UTC(+p[0], +p[1] - 1, 15)).toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "UTC" }); }
+  function monthShift(k, n) { var p = k.split("-"); var d = new Date(Date.UTC(+p[0], +p[1] - 1 + n, 15)); return d.toISOString().slice(0, 7); }
+  function rangeText(a, b) { return a === b ? fmtDate(a) : fmtDate(a) + " to " + fmtDate(b); }
+  function covers(x, day) { return x.start_date <= day && x.end_date >= day; }
+  function overlaps(x, a, b) { return x.start_date <= b && x.end_date >= a; }
+
+  function upcomingDaysOff(sitterId) {
+    var t = today();
+    return state.unavail.filter(function (u) { return u.sitter_application_id === sitterId && u.end_date >= t; });
+  }
+  // Why a sitter may not suit a booking's dates (for the sitter picker), or "".
+  function sitterBusyFor(sitterId, b) {
+    if (state.unavail.some(function (u) { return u.sitter_application_id === sitterId && overlaps(u, b.start_date, b.end_date); })) return "marked NOT available on some of these days";
+    if (state.bookings.some(function (x) {
+      return x.id !== b.id && x.matched_sitter_application_id === sitterId && ["matched", "quoted", "paid"].indexOf(x.status) !== -1 && overlaps(x, b.start_date, b.end_date);
+    })) return "already booked on another sitting then";
+    return "";
+  }
+
+  function calRange() {
+    if (cal.from && cal.to && cal.from <= cal.to) {
+      var to = cal.to > dAdd(cal.from, 366) ? dAdd(cal.from, 366) : cal.to;
+      return { from: cal.from, to: to, label: rangeText(cal.from, to), range: true };
+    }
+    var m = cal.month || today().slice(0, 7);
+    var last = dAdd(monthShift(m, 1) + "-01", -1);
+    return { from: m + "-01", to: last, label: monthName(m), range: false };
+  }
+  function custKey(b) { return b.customer_id ? "c:" + b.customer_id : "e:" + String(b.email || "").toLowerCase(); }
+  function custName(b) { var c = b.customer_id && customerById(b.customer_id); return (c && c.full_name) || b.full_name || ""; }
+  function bookingKey(b) { for (var i = 0; i < CAL_BOOKING_KEYS.length; i++) if (CAL_BOOKING_KEYS[i][2](b)) return CAL_BOOKING_KEYS[i]; return CAL_BOOKING_KEYS[1]; }
+
+  function calBookings(r) {
+    return state.bookings.filter(function (b) {
+      if (!overlaps(b, r.from, r.to)) return false;
+      if (b.status === "spam" && cal.status !== "spam") return false;
+      if (cal.status === "open" && (b.status === "cancelled" || b.status === "spam")) return false;
+      if (cal.status === "active" && ["completed", "cancelled", "spam"].indexOf(b.status) !== -1) return false;
+      if (["open", "active", "all"].indexOf(cal.status) === -1 && b.status !== cal.status) return false;
+      if (cal.service && b.service_code !== cal.service) return false;
+      if (cal.sitter === "none" && b.matched_sitter_application_id) return false;
+      if (cal.sitter && cal.sitter !== "none" && b.matched_sitter_application_id !== cal.sitter) return false;
+      if (cal.customer && custKey(b) !== cal.customer) return false;
+      return true;
+    }).sort(function (a, b) { return a.start_date < b.start_date ? -1 : a.start_date > b.start_date ? 1 : (a.full_name || "").localeCompare(b.full_name || ""); });
+  }
+  function calSitters() {
+    var list = approvedSitters();
+    if (cal.sitter && cal.sitter !== "none") {
+      var s = sitterById(cal.sitter);
+      list = s ? [s] : [];
+    }
+    return list.slice().sort(function (a, b) { return (a.full_name || "").localeCompare(b.full_name || ""); });
+  }
+  // Each sitter's state on one day: a-free, a-booked, a-off or a-clash.
+  function sitterDay(s, day) {
+    var off = state.unavail.filter(function (u) { return u.sitter_application_id === s.id && covers(u, day); });
+    var jobs = state.bookings.filter(function (b) {
+      return b.matched_sitter_application_id === s.id && ["matched", "quoted", "paid", "completed"].indexOf(b.status) !== -1 && covers(b, day);
+    });
+    return { s: s, off: off, jobs: jobs, key: off.length && jobs.length ? "a-clash" : off.length ? "a-off" : jobs.length ? "a-booked" : "a-free" };
+  }
+
+  function calSelect(label, value, options, onchange) {
+    var sel = h("select", { onchange: function () { onchange(sel.value); cal.day = ""; renderList(); } },
+      options.map(function (o) { return h("option", { value: o[0], selected: o[0] === value }, o[1]); }));
+    return h("label", { class: "cal-filter" }, h("span", { text: label }), sel);
+  }
+
+  function calendarView() {
+    var r = calRange();
+    var wrap = h("div", { class: "rates cal" });
+    var bookings = cal.bookings ? calBookings(r) : [];
+    var sitters = cal.sitters ? calSitters() : [];
+
+    // Month or dates
+    var nav = h("div", { class: "cal-nav" },
+      h("button", { class: "btn-small btn-ghost-dark", type: "button", "aria-label": "Previous month", onclick: function () {
+        cal.month = monthShift(r.range ? r.from.slice(0, 7) : r.from.slice(0, 7), r.range ? 0 : -1); cal.from = cal.to = ""; cal.day = ""; renderList();
+      } }, "‹"),
+      h("h2", { class: "cal-title", text: r.label }),
+      h("button", { class: "btn-small btn-ghost-dark", type: "button", "aria-label": "Next month", onclick: function () {
+        cal.month = monthShift(r.from.slice(0, 7), r.range ? 0 : 1); cal.from = cal.to = ""; cal.day = ""; renderList();
+      } }, "›"),
+      h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () {
+        cal.month = today().slice(0, 7); cal.from = cal.to = ""; cal.day = today(); renderList();
+      } }, "Today"));
+
+    var fromIn = h("input", { type: "date", value: cal.from, "aria-label": "From date" });
+    var toIn = h("input", { type: "date", value: cal.to, "aria-label": "To date" });
+    function applyDates() {
+      cal.from = fromIn.value; cal.to = toIn.value || fromIn.value;
+      if (cal.from && cal.to < cal.from) { var t = cal.from; cal.from = cal.to; cal.to = t; }
+      cal.day = ""; renderList();
+    }
+    fromIn.addEventListener("change", function () { if (!toIn.value || toIn.value < fromIn.value) toIn.value = fromIn.value; applyDates(); });
+    toIn.addEventListener("change", applyDates);
+
+    var custs = {}, custList = [];
+    state.bookings.forEach(function (b) { if (b.status === "spam") return; var k = custKey(b); if (!custs[k]) { custs[k] = 1; custList.push([k, custName(b)]); } });
+    custList.sort(function (a, b) { return a[1].localeCompare(b[1]); });
+
+    var filters = h("div", { class: "cal-filters" },
+      h("label", { class: "cal-filter" }, h("span", { text: "From" }), fromIn),
+      h("label", { class: "cal-filter" }, h("span", { text: "To" }), toIn),
+      calSelect("Sitter", cal.sitter, [["", "All sitters"], ["none", "No sitter yet"]].concat(approvedSitters()
+        .slice().sort(function (a, b) { return (a.full_name || "").localeCompare(b.full_name || ""); })
+        .map(function (s) { return [s.id, s.full_name]; })), function (v) { cal.sitter = v; }),
+      calSelect("Customer", cal.customer, [["", "All customers"]].concat(custList), function (v) { cal.customer = v; }),
+      calSelect("Status", cal.status, CAL_STATUS, function (v) { cal.status = v; }),
+      calSelect("Service", cal.service, [["", "All services"]].concat(state.serviceRows.map(function (s) { return [s.code, s.name]; })), function (v) { cal.service = v; }));
+
+    var showRow = h("div", { class: "chips cal-show" },
+      h("button", { class: "chip", type: "button", "aria-pressed": String(cal.bookings), onclick: function () { cal.bookings = !cal.bookings; renderList(); } }, "Booking requests"),
+      h("button", { class: "chip", type: "button", "aria-pressed": String(cal.sitters), onclick: function () { cal.sitters = !cal.sitters; renderList(); } }, "Sitter availability"),
+      h("span", { class: "grow" }),
+      h("button", { class: "chip", type: "button", "aria-pressed": String(cal.view === "grid"), onclick: function () { cal.view = "grid"; renderList(); } }, "Calendar"),
+      h("button", { class: "chip", type: "button", "aria-pressed": String(cal.view === "list"), onclick: function () { cal.view = "list"; renderList(); } }, "List"));
+
+    var anyFilter = cal.from || cal.sitter || cal.customer || cal.status !== "open" || cal.service;
+    var top = h("div", { class: "edit-box" }, nav, filters, showRow,
+      anyFilter ? h("p", { class: "small" }, h("a", { href: "#", onclick: function (e) {
+        e.preventDefault(); cal.from = cal.to = cal.sitter = cal.customer = cal.service = ""; cal.status = "open"; cal.day = ""; renderList();
+      } }, "Clear filters")) : null,
+      legend());
+    wrap.appendChild(top);
+
+    if (!state.unavailReady) {
+      wrap.appendChild(h("p", { class: "form-status show info", text: "Sitters' days off aren't set up yet. Run run-in-supabase-sitter-availability.sql in Supabase, then run-in-supabase-audit-trail.sql again. Until then every sitter shows as available unless they're booked." }));
+    }
+
+    // Summary line
+    var newN = bookings.filter(function (b) { return b.status === "new"; }).length;
+    var noSitter = bookings.filter(function (b) { return !b.matched_sitter_application_id && ["cancelled", "spam", "completed"].indexOf(b.status) === -1; }).length;
+    if (cal.bookings) {
+      wrap.appendChild(h("p", { class: "cal-summary" },
+        h("b", { text: bookings.length + (bookings.length === 1 ? " booking" : " bookings") }), " in this period",
+        newN ? [" · ", h("b", { text: String(newN) }), " new"] : null,
+        noSitter ? [" · ", h("b", { text: String(noSitter) }), " still need a sitter"] : null));
+    }
+
+    var days = [];
+    for (var d = r.from; d <= r.to; d = dAdd(d, 1)) days.push(d);
+    if (cal.day && (cal.day < r.from || cal.day > r.to)) cal.day = "";
+
+    if (cal.view === "list") wrap.appendChild(calList(days, bookings, sitters));
+    else {
+      wrap.appendChild(calGrid(r, days, bookings, sitters));
+      var panel = h("div", { id: "cal-day" });
+      if (cal.day) panel.appendChild(dayPanel(cal.day, bookings, sitters));
+      else panel.appendChild(h("p", { class: "muted small cal-hint", text: "Tap a day to see its bookings and which sitters are free." }));
+      wrap.appendChild(panel);
+    }
+    return wrap;
+  }
+
+  function legend() {
+    var box = h("div", { class: "cal-legend", "aria-label": "Colour key" });
+    if (cal.bookings) box.appendChild(h("div", { class: "cal-legend-row" }, h("span", { class: "cal-legend-h", text: "Bookings" }),
+      CAL_BOOKING_KEYS.filter(function (k) { return k[0] !== "c-cancel" || ["open", "active"].indexOf(cal.status) === -1; }).map(function (k) {
+        return h("span", { class: "cal-key" }, h("span", { class: "cal-swatch " + k[0] }), k[1]);
+      }), h("span", { class: "cal-key muted", text: "Name › = carries on from the day before" })));
+    if (cal.sitters) box.appendChild(h("div", { class: "cal-legend-row" }, h("span", { class: "cal-legend-h", text: "Sitters" }),
+      CAL_SITTER_KEYS.map(function (k) { return h("span", { class: "cal-key" }, h("span", { class: "cal-dot " + k[0] }), k[1]); })));
+    return box;
+  }
+
+  function calGrid(r, days, bookings, sitters) {
+    var start = dAdd(r.from, -dDay(r.from)), end = dAdd(r.to, 6 - dDay(r.to));
+    var one = cal.sitter && cal.sitter !== "none" && sitters.length === 1 ? sitters[0] : null;
+    var grid = h("div", { class: "cal-grid", role: "grid", "aria-label": "Calendar for " + r.label });
+    ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach(function (w) { grid.appendChild(h("div", { class: "cal-wd", role: "columnheader", text: w })); });
+    var t = today();
+    for (var d = start; d <= end; d = dAdd(d, 1)) {
+      (function (day) {
+        var inRange = day >= r.from && day <= r.to;
+        if (!inRange) { grid.appendChild(h("div", { class: "cal-cell out", "aria-hidden": "true" }, h("span", { class: "cal-num", text: String(+day.slice(8)) }))); return; }
+        var list = bookings.filter(function (b) { return covers(b, day); });
+        var sd = sitters.map(function (s) { return sitterDay(s, day); });
+        var cls = "cal-cell" + (day === t ? " today" : "") + (day === cal.day ? " selected" : "") + (one ? " " + sd[0].key : "");
+        var free = sd.filter(function (x) { return x.key === "a-free"; }).length;
+        var off = sd.filter(function (x) { return x.key === "a-off" || x.key === "a-clash"; }).length;
+        var label = dLong(day) + ": " + list.length + " bookings" + (cal.sitters ? ", " + free + " sitters available, " + off + " not available" : "");
+        var cell = h("button", { class: cls, type: "button", role: "gridcell", "aria-label": label, "aria-pressed": String(day === cal.day), onclick: function () {
+          cal.day = cal.day === day ? "" : day; renderList();
+          var p = $("cal-day"); if (p && cal.day && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "start" });
+        } }, h("span", { class: "cal-num", text: String(+day.slice(8)) }));
+        if (list.length) {
+          var bars = h("span", { class: "cal-bars" });
+          list.slice(0, 3).forEach(function (b) {
+            var k = bookingKey(b);
+            bars.appendChild(h("span", { class: "cal-bar " + k[0], title: custName(b) + " · " + serviceName(b.service_code) + " · " + k[1] },
+              h("span", { class: "cal-bar-text", text: firstName(custName(b)) + (b.start_date === day ? "" : " ›") })));
+          });
+          if (list.length > 3) bars.appendChild(h("span", { class: "cal-more", text: "+" + (list.length - 3) }));
+          cell.appendChild(bars);
+        }
+        if (cal.sitters && sitters.length) {
+          if (one) cell.appendChild(h("span", { class: "cal-avail one" }, h("span", { class: "cal-dot " + sd[0].key }),
+            h("span", { class: "cal-avail-text", text: { "a-free": "Free", "a-booked": "Booked", "a-off": "Off", "a-clash": "Clash" }[sd[0].key] })));
+          else cell.appendChild(h("span", { class: "cal-avail" },
+            h("span", { class: "cal-count" }, h("span", { class: "cal-dot a-free" }), String(free)),
+            off ? h("span", { class: "cal-count" }, h("span", { class: "cal-dot a-off" }), String(off)) : null));
+        }
+        grid.appendChild(cell);
+      })(d);
+    }
+    return h("div", { class: "cal-grid-wrap" }, grid);
+  }
+
+  function calList(days, bookings, sitters) {
+    var box = h("div", { class: "cal-list" }), shown = 0;
+    days.forEach(function (day) {
+      var list = bookings.filter(function (b) { return covers(b, day); });
+      var sd = sitters.map(function (s) { return sitterDay(s, day); });
+      var offs = sd.filter(function (x) { return x.key === "a-off" || x.key === "a-clash"; });
+      if (!list.length && !offs.length) return;
+      shown++;
+      box.appendChild(dayPanel(day, bookings, sitters, true));
+    });
+    if (!shown) box.appendChild(h("p", { class: "empty", text: "No bookings or days off in this period." }));
+    else if (cal.sitters) box.appendChild(h("p", { class: "muted small", text: "Days with no bookings and nobody off are left out. All sitters are available on those days." }));
+    return box;
+  }
+
+  function dayPanel(day, allBookings, sitters, compact) {
+    var list = allBookings.filter(function (b) { return covers(b, day); });
+    var sd = sitters.map(function (s) { return sitterDay(s, day); });
+    var box = h("section", { class: "edit-box cal-day" + (compact ? " compact" : "") },
+      h("h3", { class: "cal-day-h", text: compact ? dShort(day) : dLong(day) }));
+    if (cal.bookings) {
+      if (!compact) box.appendChild(h("h4", { text: "Bookings (" + list.length + ")" }));
+      if (!list.length && !compact) box.appendChild(h("p", { class: "muted small", text: "No bookings on this day." }));
+      list.forEach(function (b) {
+        var k = bookingKey(b), s = b.matched_sitter_application_id && sitterById(b.matched_sitter_application_id);
+        var when = b.start_date === day ? (b.end_date === day ? "This day only" : "Starts today, until " + fmtDate(b.end_date))
+          : b.end_date === day ? "Last day" : "Day " + (nights(b.start_date, day) + 1) + " of " + (nights(b.start_date, b.end_date) + 1);
+        box.appendChild(h("button", { class: "cal-booking " + k[0], type: "button", onclick: function () { openDetail("bookings", b.id); } },
+          h("span", { class: "cal-swatch " + k[0] }),
+          h("span", { class: "cal-booking-main" },
+            h("b", { text: custName(b) }), " · " + serviceName(b.service_code) + " · " + suburbName(b.suburb_slug, b.area_other),
+            h("span", { class: "cal-booking-sub", text: k[1] + " · " + (s ? "Sitter: " + s.full_name : "No sitter yet") + " · " + when }))));
+      });
+    }
+    if (cal.sitters && sitters.length) {
+      var groups = [["a-clash", "Booked but marked not available"], ["a-off", "Not available"], ["a-booked", "Booked"], ["a-free", "Available"]];
+      groups.forEach(function (g) {
+        var who = sd.filter(function (x) { return x.key === g[0]; });
+        if (!who.length || (compact && g[0] === "a-free")) return;
+        if (compact && g[0] === "a-booked") return;
+        box.appendChild(h("h4", null, h("span", { class: "cal-dot " + g[0] }), " " + g[1] + " (" + who.length + ")"));
+        if (g[0] === "a-free" || g[0] === "a-booked") {
+          box.appendChild(h("p", { class: "cal-names" }, who.map(function (x, i) {
+            return [i ? ", " : "", h("a", { href: "#", onclick: function (e) { e.preventDefault(); openDetail("sitters", x.s.id); } }, x.s.full_name),
+              g[0] === "a-booked" ? " (" + x.jobs.map(custName).join(", ") + ")" : ""];
+          })));
+          return;
+        }
+        who.forEach(function (x) {
+          x.off.forEach(function (u) {
+            var msg = h("span", { class: "save-msg" });
+            var del = h("button", { class: "btn-small btn-ghost-dark", type: "button" }, "Remove");
+            del.addEventListener("click", function () {
+              if (!window.confirm("Remove " + x.s.full_name + "'s days off (" + rangeText(u.start_date, u.end_date) + ")?")) return;
+              del.disabled = true;
+              api("sitter_unavailable_days?id=eq." + encodeURIComponent(u.id), { method: "DELETE" }).then(function () {
+                state.unavail = state.unavail.filter(function (y) { return y.id !== u.id; }); renderList();
+              }).catch(function (err) { del.disabled = false; msg.className = "save-msg err"; msg.textContent = err.message; });
+            });
+            box.appendChild(h("div", { class: "cal-off" },
+              h("span", null, h("b", { text: x.s.full_name }), " · " + rangeText(u.start_date, u.end_date) + (u.note ? " · " + u.note : "") +
+                (u.added_by === "admin" ? " · added by admin" : ""),
+                g[0] === "a-clash" ? h("span", { class: "cal-booking-sub", text: "Also matched to: " + x.jobs.map(custName).join(", ") + ". Check with the sitter." }) : null),
+              del, msg));
+          });
+        });
+      });
+    }
+    if (!compact && state.unavailReady) box.appendChild(addDaysOffForm(day));
+    return box;
+  }
+
+  function addDaysOffForm(day) {
+    var d = h("details", { class: "edit-section cal-add" }, h("summary", { text: "Mark a sitter as not available" }));
+    var sitterSel = h("select", { required: true }, [h("option", { value: "" }, "Choose a sitter")].concat(approvedSitters()
+      .slice().sort(function (a, b) { return (a.full_name || "").localeCompare(b.full_name || ""); })
+      .map(function (s) { return h("option", { value: s.id, selected: s.id === cal.sitter }, s.full_name); })));
+    var from = h("input", { type: "date", value: day, required: true });
+    var to = h("input", { type: "date", value: day, required: true });
+    var note = h("input", { type: "text", maxlength: "200", placeholder: "e.g. on holiday" });
+    var btn = h("button", { class: "btn-small btn-solid", type: "submit" }, "Save days off");
+    var msg = h("span", { class: "save-msg", role: "status" });
+    from.addEventListener("change", function () { if (!to.value || to.value < from.value) to.value = from.value; });
+    var form = h("form", null, field("Sitter", sitterSel), h("div", { class: "cal-two" }, field("First day", from), field("Last day", to)),
+      field("Note (optional)", note), h("div", { class: "save-row" }, btn, msg));
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      msg.className = "save-msg"; msg.textContent = "";
+      if (!sitterSel.value || !from.value) { msg.className = "save-msg err"; msg.textContent = "Choose a sitter and the first day."; return; }
+      var a = from.value, b = to.value || from.value;
+      if (b < a) { var t = a; a = b; b = t; }
+      btn.disabled = true;
+      api("sitter_unavailable_days", { method: "POST", prefer: "return=representation",
+        body: { sitter_application_id: sitterSel.value, start_date: a, end_date: b, note: note.value.trim() || null, added_by: "admin" } })
+        .then(function (rows) { state.unavail = state.unavail.concat(rows || []); renderList(); })
+        .catch(function (err) { btn.disabled = false; msg.className = "save-msg err"; msg.textContent = err.message; });
+    });
+    d.appendChild(form);
+    return d;
+  }
+
   // ---------------------------------------------------------------- history (audit log)
   var TABLE_LABELS = { customers: "Customer", booking_requests: "Booking", sitter_applications: "Sitter", sitter_bank_accounts: "Bank details",
     checkins: "Check-in", owner_reviews: "Review", payments: "Payment", contact_messages: "Message", profiles: "Login",
     rate_settings: "Rates", service_types: "Service", price_extras: "Price extra", message_templates: "WhatsApp message",
-    customer_ratings: "Sitter's rating of owner" };
+    customer_ratings: "Sitter's rating of owner", sitter_unavailable_days: "Sitter days off" };
   var TABLE_TABS = { customers: "customers", booking_requests: "bookings", sitter_applications: "sitters" };
   var FIELD_LABELS = { full_name: "Name", email: "Email", phone: "Phone", whatsapp_ok: "WhatsApp OK", street_address: "Address",
     address_lat: "Map pin (lat)", address_lon: "Map pin (lon)", suburb_slug: "Suburb", home_suburb_slug: "Home suburb", area_other: "Other area",
@@ -2225,12 +2564,13 @@
     account_number: "Account number", branch_code: "Branch code", account_type: "Account type", verified_at: "Bank details checked",
     sitter_application_id: "Sitter", commission_pct: "Your commission %", price: "Price", name: "Name", body: "Message", active: "Active",
     rating: "Stars", comment: "Comment", hidden: "Left out of average", display_name: "Name shown", rating_min_count: "Ratings needed",
-    id_front_path: "ID photo (front)", id_back_path: "ID photo (back)", id_images_deleted_at: "ID photos deleted", id_documents: "ID photos" };
+    id_front_path: "ID photo (front)", id_back_path: "ID photo (back)", id_images_deleted_at: "ID photos deleted", id_documents: "ID photos", added_by: "Added by" };
   var ACTOR = { admin: "An admin", sitter: "A sitter", user: "A logged-in user", website: "Website form", system: "System (Supabase or payments)" };
   function fieldLabel(k) { return FIELD_LABELS[k] || cap(k.replace(/_/g, " ")); }
   function recordName(t, r) {
     if (!r) return "";
     if (t === "sitter_bank_accounts") { var s = sitterById(r.sitter_application_id); return (s ? s.full_name + ": " : "") + (r.bank_name || ""); }
+    if (t === "sitter_unavailable_days") { var su = sitterById(r.sitter_application_id); return (su ? su.full_name + ": " : "") + fmtDate(r.start_date) + (r.end_date !== r.start_date ? " to " + fmtDate(r.end_date) : ""); }
     if (t === "checkins") { var b = state.bookings.filter(function (x) { return x.id === r.booking_request_id; })[0]; return b ? "for " + b.full_name : ""; }
     return r.full_name || r.display_name || r.name || r.code || r.key || "";
   }
@@ -2308,7 +2648,7 @@
     return d;
   }
   var HIST_FILTERS = [["", "Everything"], ["customers", "Customers"], ["booking_requests", "Bookings"], ["sitter_applications", "Sitters"],
-    ["sitter_bank_accounts", "Bank details"], ["ratings", "Ratings"], ["view", "ID photos viewed"], ["delete", "Deleted"], ["settings", "Settings"]];
+    ["sitter_bank_accounts", "Bank details"], ["sitter_unavailable_days", "Sitter days off"], ["ratings", "Ratings"], ["view", "ID photos viewed"], ["delete", "Deleted"], ["settings", "Settings"]];
   var histFilter = "";
   function historyView() {
     var wrap = h("div", { class: "rates" });

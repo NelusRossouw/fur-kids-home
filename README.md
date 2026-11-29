@@ -29,7 +29,7 @@ public/                 The website itself (this is what gets hosted)
   js/settings.js        WhatsApp number, emails, social links  <- edit this
   js/site.js            Menu, WhatsApp/email links
   js/forms.js           Sends the forms to Supabase
-  js/admin.js           The admin dashboard
+  js/admin.js           The admin dashboard (including the Calendar tab: bookings and sitter days off by date)
   js/sitters.js         Loads the public sitter list for sitters.html
   js/address.js         Address lookup on the booking and sitter forms (Geoapify)
   js/pets.js            Pet list (name, type, age, photo) on the booking form

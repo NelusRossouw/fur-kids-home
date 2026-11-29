@@ -93,7 +93,8 @@ begin
       ('customers', 'id'), ('booking_requests', 'id'), ('sitter_applications', 'id'),
       ('sitter_bank_accounts', 'sitter_application_id'), ('checkins', 'id'), ('owner_reviews', 'id'),
       ('payments', 'id'), ('contact_messages', 'id'), ('profiles', 'id'),
-      ('rate_settings', 'id'), ('service_types', 'id'), ('price_extras', 'id'), ('message_templates', 'id')
+      ('rate_settings', 'id'), ('service_types', 'id'), ('price_extras', 'id'), ('message_templates', 'id'),
+      ('sitter_unavailable_days', 'id')
     ) v(tbl, pk)
   loop
     if to_regclass('public.' || t.tbl) is not null then

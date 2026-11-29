@@ -311,6 +311,7 @@
       $("photo-change").onclick = function () { photoEditor(me); };
       show("view-app");
       loadBank();
+      loadDaysOff();
       return refresh();
     }).catch(function (err) {
       if (!session) { show("view-login"); setStatus("login-status", err.message, "error"); return; }
@@ -402,6 +403,67 @@
     });
     box.appendChild(form);
   }
+  // ---------------------------------------------------------------- days off
+  // Sitters mark the days they can't sit (a holiday, exams, family). Every
+  // other day we treat them as available. Admins see these days on their
+  // calendar, so we don't offer sittings on them.
+  function rangeText(a, b) { return a === b ? fmtDate(a) : fmtDate(a) + " to " + fmtDate(b); }
+  function loadDaysOff() {
+    if (!$("daysoff-box")) return;
+    rpc("my_unavailable_days").then(function (rows) { renderDaysOff(rows || [], ""); })
+      .catch(function () { $("daysoff-section").classList.add("hidden"); }); // not set up yet
+  }
+  function renderDaysOff(rows, okMsg) {
+    var box = $("daysoff-box"); box.textContent = "";
+    $("daysoff-section").classList.remove("hidden");
+    var today = todayStr();
+    var list = h("div", { class: "daysoff-list" });
+    if (!rows.length) list.appendChild(h("p", { class: "muted", text: "No days off marked. We'll treat you as available every day." }));
+    rows.forEach(function (u) {
+      var msg = h("span", { class: "save-msg", role: "status" });
+      var del = h("button", { class: "btn-small btn-ghost-dark", type: "button" }, "Remove");
+      del.addEventListener("click", function () {
+        if (!window.confirm("Remove these days off (" + rangeText(u.start_date, u.end_date) + ")? You'll show as available again.")) return;
+        del.disabled = true;
+        rpc("remove_my_unavailable_days", { p_id: u.id })
+          .then(function () { return rpc("my_unavailable_days"); })
+          .then(function (nr) { renderDaysOff(nr || [], "Removed. You're available on those days again."); })
+          .catch(function (err) { del.disabled = false; msg.className = "save-msg err"; msg.textContent = err.message; });
+      });
+      list.appendChild(h("div", { class: "daysoff-item" },
+        h("span", null, h("strong", { text: rangeText(u.start_date, u.end_date) }), u.note ? " · " + u.note : "",
+          u.added_by === "admin" ? h("span", { class: "muted small", text: " (added by us)" }) : null),
+        del, msg));
+    });
+    var from = h("input", { id: "off-from", type: "date", min: today, value: "", required: true });
+    var to = h("input", { id: "off-to", type: "date", min: today, value: "" });
+    var note = h("input", { id: "off-note", type: "text", maxlength: "200", placeholder: "e.g. on holiday" });
+    from.addEventListener("change", function () { to.min = from.value || today; if (!to.value || to.value < from.value) to.value = from.value; });
+    var msg = h("p", { class: "save-msg" + (okMsg ? " ok" : ""), role: "status", text: okMsg || "" });
+    var btn = h("button", { class: "btn btn-primary", type: "submit" }, "Save days off");
+    var form = h("form", { class: "panel sitting daysoff-form", novalidate: true },
+      list,
+      h("h3", { text: "Add days you can't sit" }),
+      h("p", { class: "muted small", text: "Choose the first and last day. For one day, choose the same day twice. We won't offer you sittings on these days." }),
+      h("div", { class: "cal-two" },
+        h("div", { class: "field" }, h("label", { for: from.id, text: "First day" }), from),
+        h("div", { class: "field" }, h("label", { for: to.id, text: "Last day" }), to)),
+      h("div", { class: "field" }, h("label", { for: note.id, text: "Note for us (optional)" }), note),
+      h("div", { class: "save-row" }, btn), msg);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!from.value) { msg.className = "save-msg err"; msg.textContent = "Choose the first day."; return; }
+      var a = from.value, b = to.value || from.value;
+      if (b < a) { var t = a; a = b; b = t; }
+      btn.disabled = true; msg.className = "save-msg"; msg.textContent = "Saving...";
+      rpc("add_my_unavailable_days", { p_start: a, p_end: b, p_note: note.value.trim() || null })
+        .then(function () { return rpc("my_unavailable_days"); })
+        .then(function (nr) { renderDaysOff(nr || [], "Saved. Thank you for letting us know."); })
+        .catch(function (err) { msg.className = "save-msg err"; msg.textContent = err.message; btn.disabled = false; });
+    });
+    box.appendChild(form);
+  }
+
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 
   // ---------------------------------------------------------------- photos
