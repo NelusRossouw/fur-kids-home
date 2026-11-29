@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Book a sitter | Fur Kids Home Sitters</title>
-<meta name="description" content="Request a vetted pet sitter in Gqeberha. House sitting, twice-daily visits or single visits. Free quote, no obligation.">
+<meta name="description" content="Request a vetted pet sitter anywhere in the Eastern Cape. House sitting, twice-daily visits or single visits. Free quote, no obligation.">
 <link rel="canonical" href="https://furkidshome.co.za/book.html">
 <meta name="theme-color" content="#17496B">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Fur Kids Home Sitters">
 <meta property="og:title" content="Book a sitter | Fur Kids Home Sitters">
-<meta property="og:description" content="Request a vetted pet sitter in Gqeberha. House sitting, twice-daily visits or single visits. Free quote, no obligation.">
+<meta property="og:description" content="Request a vetted pet sitter anywhere in the Eastern Cape. House sitting, twice-daily visits or single visits. Free quote, no obligation.">
 <meta property="og:url" content="https://furkidshome.co.za/book.html">
 <meta property="og:image" content="https://furkidshome.co.za/img/og-image.png">
 <meta property="og:locale" content="en_ZA">
@@ -61,7 +61,7 @@
     <form class="form-card" data-table="booking_requests" data-success="book-done" data-email="bookingsEmail" data-summary-title="Sitter booking request">
       <fieldset>
         <legend>Which service?</legend>
-        <div class="options"><label class="option"><input type="radio" name="service_code" value="house_sit" required data-label="Service"> <div><strong>House sitting</strong><span>A sitter stays over at your home. <span data-price="house_sit">R380</span> <span data-unit="house_sit">per night</span>.</span></div></label><label class="option"><input type="radio" name="service_code" value="drop_in_twice_daily" required data-label="Service"> <div><strong>Twice-daily visits</strong><span>Morning and evening visits. <span data-price="drop_in_twice_daily">R260</span> <span data-unit="drop_in_twice_daily">per day (2 visits)</span>.</span></div></label><label class="option"><input type="radio" name="service_code" value="drop_in_once" required data-label="Service"> <div><strong>Single visit</strong><span>One visit, any day you need. <span data-price="drop_in_once">R140</span> <span data-unit="drop_in_once">per visit</span>.</span></div></label></div>
+        <div class="options"><label class="option"><input type="radio" name="service_code" value="house_sit" required data-label="Service"> <div><strong>House sitting</strong><span>A sitter stays over at your home. From <span data-price="house_sit">R380</span> <span data-unit="house_sit">per night</span>.</span></div></label><label class="option"><input type="radio" name="service_code" value="drop_in_twice_daily" required data-label="Service"> <div><strong>Twice-daily visits</strong><span>Morning and evening visits. From <span data-price="drop_in_twice_daily">R260</span> <span data-unit="drop_in_twice_daily">per day (2 visits)</span>.</span></div></label><label class="option"><input type="radio" name="service_code" value="drop_in_once" required data-label="Service"> <div><strong>Single visit</strong><span>One visit, any day you need. From <span data-price="drop_in_once">R140</span> <span data-unit="drop_in_once">per visit</span>.</span></div></label></div>
       </fieldset>
       <fieldset>
         <legend>Where and when?</legend>
@@ -72,12 +72,21 @@
           <input type="hidden" name="address_lat" data-type="float">
           <input type="hidden" name="address_lon" data-type="float">
         </div>
-        <div class="field">
+        <div class="field" hidden>
+        <label for="province_select">Province</label>
+        <select id="province_select" data-area="province"></select>
+      </div>
+      <div class="field">
+        <label for="town_slug">Town or city <span class="req">*</span></label>
+        <select id="town_slug" name="town_slug" data-area="town" data-label="Town or city" required>
+          <option value="">Choose your town or city</option>
+        </select>
+        <span class="hint" data-area-province-note>We cover towns across the Eastern Cape.</span>
+      </div>
+      <div class="field">
         <label for="suburb_slug">Suburb <span class="req">*</span></label>
-        <select id="suburb_slug" name="suburb_slug" data-label="Suburb" required>
-          <option value="">Choose your suburb</option>
-          <option value="walmer">Walmer</option><option value="summerstrand">Summerstrand</option><option value="mill-park">Mill Park</option><option value="lovemore-heights">Lovemore Heights</option><option value="sunridge-park">Sunridge Park</option><option value="charlo">Charlo</option>
-          <option value="other">Somewhere else (tell us below)</option>
+        <select id="suburb_slug" name="suburb_slug" data-area="suburb" data-label="Suburb" required>
+          <option value="">Choose your town first</option>
         </select>
       </div>
       <div class="field">
@@ -112,7 +121,7 @@
         <div class="field-row">
           <div class="field">
             <label for="vet_name">Vet or practice name</label>
-            <input type="text" id="vet_name" name="vet_name" maxlength="120" data-label="Vet" placeholder="e.g. Walmer Veterinary Hospital">
+            <input type="text" id="vet_name" name="vet_name" maxlength="120" data-label="Vet" placeholder="e.g. the name of your vet's practice">
           </div>
           <div class="field">
             <label for="vet_phone">Vet's phone number</label>
@@ -177,7 +186,7 @@
     <div class="footer-grid">
       <div>
         <img class="footer-logo" src="/img/fur-kids-logo-white.svg" alt="Fur Kids Home Sitters" width="565" height="200" loading="lazy">
-        <p>Trusted, vetted pet sitters in Gqeberha. Your fur kids stay happy at home while you're away.</p>
+        <p>Trusted, vetted pet sitters across the Eastern Cape. Your fur kids stay happy at home while you're away.</p>
       </div>
       <div>
         <h4>Get started</h4>
@@ -193,7 +202,7 @@
       </div>
       <div>
         <h4>Areas we cover</h4>
-        <ul><li>Walmer</li><li>Summerstrand</li><li>Mill Park</li><li>Lovemore Heights</li><li>Sunridge Park</li><li>Charlo</li></ul>
+        <ul><li>Gqeberha and Kariega</li><li>East London</li><li>Jeffreys Bay</li><li>Makhanda</li><li>Mthatha</li><li><a href="/sitters.html">All Eastern Cape towns</a></li></ul>
       </div>
       <div>
         <h4>Talk to us</h4>
@@ -208,7 +217,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>&copy; <span id="year">2026</span> Fur Kids Home Sitters. Gqeberha, Nelson Mandela Bay.</span>
+      <span>&copy; <span id="year">2026</span> Fur Kids Home Sitters. Based in Gqeberha, serving the Eastern Cape.</span>
       <span><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy</a></span>
     </div>
   </div>
@@ -216,6 +225,8 @@
 <a class="wa-float" data-wa="Hi Fur Kids Home Sitters! I have a question." href="/contact.html" aria-label="Chat to us on WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg></a>
 <script src="/js/settings.js" defer></script>
 <script src="/js/config.js" defer></script>
+<script src="/js/areas-data.js" defer></script>
+<script src="/js/areas.js" defer></script>
 <script src="/js/forms.js" defer></script>
 <script src="/js/address.js" defer></script>
 <script src="/js/photos.js" defer></script>

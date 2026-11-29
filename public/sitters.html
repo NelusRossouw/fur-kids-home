@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Our sitters | Fur Kids Home Sitters</title>
-<meta name="description" content="Meet the vetted pet sitters near you in Gqeberha: Walmer, Summerstrand, Mill Park, Lovemore Heights, Sunridge Park and Charlo.">
+<meta name="description" content="Meet the vetted pet sitters near you, in towns across the Eastern Cape.">
 <link rel="canonical" href="https://furkidshome.co.za/sitters.html">
 <meta name="theme-color" content="#17496B">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Fur Kids Home Sitters">
 <meta property="og:title" content="Our sitters | Fur Kids Home Sitters">
-<meta property="og:description" content="Meet the vetted pet sitters near you in Gqeberha: Walmer, Summerstrand, Mill Park, Lovemore Heights, Sunridge Park and Charlo.">
+<meta property="og:description" content="Meet the vetted pet sitters near you, in towns across the Eastern Cape.">
 <meta property="og:url" content="https://furkidshome.co.za/sitters.html">
 <meta property="og:image" content="https://furkidshome.co.za/img/og-image.png">
 <meta property="og:locale" content="en_ZA">
@@ -52,20 +52,21 @@
   <div class="container">
     <p class="eyebrow">Our sitters</p>
     <h1>Meet the sitters near you</h1>
-    <p class="lead">Every sitter here has been interviewed and vetted by us. Pick your suburb to see who looks after pets in your area.</p>
+    <p class="lead">Every sitter here has been interviewed and vetted by us. Pick your town, and your suburb if you like, to see who looks after pets in your area.</p>
   </div>
 </section>
 
 <section class="section">
   <div class="container">
-    <div class="area-filter" role="group" aria-label="Choose your suburb">
-      <button type="button" class="area-chip" data-area="" aria-pressed="true">All areas</button>
-      <button type="button" class="area-chip" data-area="walmer" aria-pressed="false">Walmer</button>
-      <button type="button" class="area-chip" data-area="summerstrand" aria-pressed="false">Summerstrand</button>
-      <button type="button" class="area-chip" data-area="mill-park" aria-pressed="false">Mill Park</button>
-      <button type="button" class="area-chip" data-area="lovemore-heights" aria-pressed="false">Lovemore Heights</button>
-      <button type="button" class="area-chip" data-area="sunridge-park" aria-pressed="false">Sunridge Park</button>
-      <button type="button" class="area-chip" data-area="charlo" aria-pressed="false">Charlo</button>
+    <div class="area-filter area-filter-select" role="group" aria-label="Choose your area">
+      <div class="field">
+        <label for="f_town">Town or city</label>
+        <select id="f_town"><option value="">All towns in the Eastern Cape</option></select>
+      </div>
+      <div class="field" id="f_sub_field" hidden>
+        <label for="f_sub">Suburb</label>
+        <select id="f_sub"><option value="">Anywhere in town</option></select>
+      </div>
     </div>
     <p id="sitter-count" class="muted" aria-live="polite"></p>
     <div id="sitter-list" class="grid grid-3 sitter-grid"></div>
@@ -94,7 +95,7 @@
     <div class="footer-grid">
       <div>
         <img class="footer-logo" src="/img/fur-kids-logo-white.svg" alt="Fur Kids Home Sitters" width="565" height="200" loading="lazy">
-        <p>Trusted, vetted pet sitters in Gqeberha. Your fur kids stay happy at home while you're away.</p>
+        <p>Trusted, vetted pet sitters across the Eastern Cape. Your fur kids stay happy at home while you're away.</p>
       </div>
       <div>
         <h4>Get started</h4>
@@ -110,7 +111,7 @@
       </div>
       <div>
         <h4>Areas we cover</h4>
-        <ul><li>Walmer</li><li>Summerstrand</li><li>Mill Park</li><li>Lovemore Heights</li><li>Sunridge Park</li><li>Charlo</li></ul>
+        <ul><li>Gqeberha and Kariega</li><li>East London</li><li>Jeffreys Bay</li><li>Makhanda</li><li>Mthatha</li><li><a href="/sitters.html">All Eastern Cape towns</a></li></ul>
       </div>
       <div>
         <h4>Talk to us</h4>
@@ -125,7 +126,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>&copy; <span id="year">2026</span> Fur Kids Home Sitters. Gqeberha, Nelson Mandela Bay.</span>
+      <span>&copy; <span id="year">2026</span> Fur Kids Home Sitters. Based in Gqeberha, serving the Eastern Cape.</span>
       <span><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy</a></span>
     </div>
   </div>
@@ -134,6 +135,8 @@
 <script src="/js/settings.js" defer></script>
 <script src="/js/site.js" defer></script>
 <script src="/js/config.js" defer></script>
+<script src="/js/areas-data.js" defer></script>
+<script src="/js/areas.js" defer></script>
 <script src="/js/sitters.js" defer></script>
 </body>
 </html>

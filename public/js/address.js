@@ -1,10 +1,11 @@
 /* Address lookup (Geoapify autocomplete) for inputs marked data-address-lookup.
 
-   As someone types, it suggests real addresses in Nelson Mandela Bay.
+   As someone types, it suggests real addresses in the provinces we serve
+   (the Eastern Cape for now; see js/areas.js).
    - data-address-lookup="home": picking an address also fills the hidden
-     address_lat / address_lon fields and sets the form's suburb list
-     (suburb_slug or home_suburb_slug) to the matching suburb, or to
-     "Somewhere else" + the area name.
+     address_lat / address_lon fields and sets the form's town and suburb
+     lists to the matching town and suburb, or to "My suburb isn't listed"
+     + the area name.
    - data-address-lookup="plain": just fills in the address (e.g. the vet's).
 
    Switched off until GEOAPIFY_KEY is set in the hosting environment variables;
@@ -15,9 +16,9 @@
   var C = window.FKH_CONFIG || {};
   var KEY = C.geoapifyKey || "";
 
-  // Nelson Mandela Bay: Gqeberha, Kariega, Despatch and surrounds (lon1,lat1,lon2,lat2).
-  var RECT = "25.25,-34.10,25.80,-33.65";
-  var CENTRE = "25.57,-33.96";
+  // The box around the provinces we serve (lon1,lat1,lon2,lat2), from js/areas.js.
+  var A = window.FKHAreas;
+  function rect() { return (A && A.bbox()) || "22.70,-34.30,30.25,-30.00"; }
   var MIN_CHARS = 3, DELAY = 300;
   var cache = {};
 
@@ -31,7 +32,7 @@
   function fetchSuggestions(q) {
     if (cache[q]) return Promise.resolve(cache[q]);
     var url = "https://api.geoapify.com/v1/geocode/autocomplete?format=json&limit=5&lang=en" +
-      "&filter=rect:" + RECT + "&bias=proximity:" + CENTRE +
+      "&filter=rect:" + rect() + "&bias=countrycode:za" +
       "&text=" + encodeURIComponent(q) + "&apiKey=" + encodeURIComponent(KEY);
     return fetch(url).then(function (r) { return r.ok ? r.json() : { results: [] }; })
       .catch(function () { return { results: [] }; })
@@ -43,7 +44,7 @@
     var form = input.form;
     var lat = mode === "home" ? form.querySelector('[name="address_lat"]') : null;
     var lon = mode === "home" ? form.querySelector('[name="address_lon"]') : null;
-    var suburbSel = mode === "home" ? form.querySelector('select[name$="suburb_slug"]') : null;
+    var suburbSel = mode === "home" ? form.querySelector('select[data-area="suburb"]') : null;
     var areaOther = mode === "home" ? form.querySelector('[name="area_other"]') : null;
 
     function clearPoint() { if (lat) { lat.value = ""; lon.value = ""; lat.defaultValue = ""; lon.defaultValue = ""; } }
@@ -98,16 +99,22 @@
       if (active >= 0) input.setAttribute("aria-activedescendant", list.id + "_" + active);
       else input.removeAttribute("aria-activedescendant");
     }
-    function matchSuburb(r) {
+    function matchTown(r) {
+      if (!A) return null;
+      var names = [r.city, r.town, r.village, r.hamlet, r.municipality, r.county];
+      for (var i = 0; i < names.length; i++) { var t = names[i] && A.findTown(names[i]); if (t) return t; }
+      return null;
+    }
+    function matchSuburb(r, town) {
       var names = [r.suburb, r.district, r.neighbourhood, r.quarter].map(norm).filter(Boolean);
-      var opts = Array.prototype.slice.call(suburbSel.options);
+      var subs = town && A ? A.suburbsOf(town) : [];
       for (var i = 0; i < names.length; i++) {
-        if (ALIASES[names[i]]) return { slug: ALIASES[names[i]] };
-        for (var j = 0; j < opts.length; j++) {
-          if (opts[j].value && opts[j].value !== "other" && norm(opts[j].text) === names[i]) return { slug: opts[j].value };
+        if (ALIASES[names[i]] && (!town || town === "gqeberha")) return { slug: ALIASES[names[i]] };
+        for (var j = 0; j < subs.length; j++) {
+          if (norm(subs[j].name) === names[i]) return { slug: subs[j].slug };
         }
       }
-      return { other: r.suburb || r.district || r.neighbourhood || r.city || "" };
+      return { other: r.suburb || r.district || r.neighbourhood || "" };
     }
     function pick(i) {
       var r = results[i];
@@ -118,14 +125,16 @@
       if (mode !== "home") return;
       lat.value = r.lat != null ? Number(r.lat).toFixed(6) : "";
       lon.value = r.lon != null ? Number(r.lon).toFixed(6) : "";
-      var m = matchSuburb(r);
-      if (m.slug) {
-        suburbSel.value = m.slug;
-        note.textContent = "Suburb set to " + suburbSel.options[suburbSel.selectedIndex].text + ".";
-      } else if (m.other) {
-        suburbSel.value = "other";
-        if (areaOther && !areaOther.value) areaOther.value = m.other.slice(0, 80);
-        note.textContent = "That's outside our current suburbs, but please carry on: we're growing.";
+      var town = matchTown(r);
+      var m = matchSuburb(r, town);
+      if (town && form.fkhAreas) {
+        form.fkhAreas.set(town, m.slug || null, m.other || "");
+        var where = A.label(m.slug || null, null, town) || A.shortTown(town);
+        note.textContent = m.slug ? "Area set to " + where + "." :
+          "Town set to " + A.shortTown(town) + (m.other ? ". Check the suburb below." : ".");
+      } else if (suburbSel) {
+        if (areaOther && !areaOther.value && (m.other || r.city)) areaOther.value = (m.other || r.city).slice(0, 80);
+        note.textContent = "We couldn't match that town to our list. Please choose your town or city below, or the nearest one.";
       }
     }
 

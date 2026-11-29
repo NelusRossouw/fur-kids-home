@@ -79,8 +79,5 @@
     var radio = document.querySelector('input[name="service_code"][value="' + CSS.escape(svc) + '"]');
     if (radio) radio.checked = true;
   }
-  // ...and the suburb from ?area=walmer (links from the Our sitters page)
-  var area = params.get("area");
-  var sub = document.getElementById("suburb_slug");
-  if (area && sub && sub.querySelector('option[value="' + CSS.escape(area) + '"]')) sub.value = area;
+  // The town and suburb from ?town=...&area=... are set by js/areas.js.
 })();

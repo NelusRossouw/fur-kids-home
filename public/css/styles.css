@@ -462,3 +462,14 @@ input[type="file"] { font: inherit; font-size: .95rem; max-width: 100%; }
 .review-card figcaption { color: var(--muted); font-size: .93rem; }
 .review-card figcaption strong { color: var(--ink); }
 .sitter-rating { font-weight: 700; }
+
+/* Area pickers: towns and suburbs a sitter covers, grouped in fold-outs */
+@media (min-width: 720px) { .field-row-3 { grid-template-columns: 1fr 1fr 1fr; } }
+.coverage { display: grid; gap: 8px; }
+.coverage details { border: 1px solid var(--line, #e4d9cb); border-radius: 12px; background: #fff; }
+.coverage summary { cursor: pointer; padding: 10px 14px; font-weight: 700; list-style-position: inside; }
+.coverage summary .muted { font-weight: 400; }
+.coverage .options { padding: 0 12px 12px; }
+.area-filter-select { display: grid; gap: 0 14px; max-width: 640px; }
+@media (min-width: 560px) { .area-filter-select { grid-template-columns: 1fr 1fr; } }
+.price-card .price .price-from { font-size: 0.95rem; font-weight: 500; color: var(--muted); margin-right: 2px; }

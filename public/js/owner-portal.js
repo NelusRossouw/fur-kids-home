@@ -30,8 +30,6 @@
   var SEEN_KEY = "fkh-owner-seen";
   var POLL_MS = 30000;
   var SERVICES = { house_sit: "House sitting", drop_in_twice_daily: "Twice-daily visits", drop_in_once: "Single visit" };
-  var AREAS = { "walmer": "Walmer", "summerstrand": "Summerstrand", "mill-park": "Mill Park",
-    "lovemore-heights": "Lovemore Heights", "sunridge-park": "Sunridge Park", "charlo": "Charlo" };
   var PET_TYPE = { dog: "Dog", cat: "Cat", bird: "Bird", small_pet: "Small pet", fish: "Fish", other: "Other" };
   var VIEWS = ["view-noconfig", "view-login", "view-forgot", "view-setpw", "view-notlinked", "view-app"];
   var OFFLINE = "Couldn't reach the server. Check your internet connection and try again.";
@@ -476,7 +474,7 @@
   };
 
   function card(b) {
-    var where = b.suburb_slug ? (AREAS[b.suburb_slug] || b.suburb_slug) : (b.area_other || "");
+    var where = window.FKHAreas ? window.FKHAreas.label(b.suburb_slug, b.area_other) : (b.suburb_slug || b.area_other || "");
     var st = STATUS[b.status] || ["s-new", b.status, ""];
     var c = h("article", { class: "panel sitting owner-booking" },
       h("div", { class: "sitting-head" },

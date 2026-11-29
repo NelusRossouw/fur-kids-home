@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Become a pet sitter | Fur Kids Home Sitters</title>
-<meta name="description" content="Earn extra income as a vetted pet sitter in Gqeberha. Choose your own bookings in your own neighbourhood. Apply online.">
+<meta name="description" content="Earn extra income as a vetted pet sitter in the Eastern Cape. Choose your own bookings in your own neighbourhood. Apply online.">
 <link rel="canonical" href="https://furkidshome.co.za/become-a-sitter.html">
 <meta name="theme-color" content="#17496B">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Fur Kids Home Sitters">
 <meta property="og:title" content="Become a pet sitter | Fur Kids Home Sitters">
-<meta property="og:description" content="Earn extra income as a vetted pet sitter in Gqeberha. Choose your own bookings in your own neighbourhood. Apply online.">
+<meta property="og:description" content="Earn extra income as a vetted pet sitter in the Eastern Cape. Choose your own bookings in your own neighbourhood. Apply online.">
 <meta property="og:url" content="https://furkidshome.co.za/become-a-sitter.html">
 <meta property="og:image" content="https://furkidshome.co.za/img/og-image.png">
 <meta property="og:locale" content="en_ZA">
@@ -59,12 +59,12 @@
 <section class="section">
   <div class="container">
     <div class="grid grid-3">
-      <div><div class="icon-badge "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></div><h3>Work close to home</h3><p>We only offer you bookings in the suburbs you choose.</p></div>
+      <div><div class="icon-badge "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></div><h3>Work close to home</h3><p>We only offer you bookings in the towns and suburbs you choose, within the distance you set.</p></div>
       <div><div class="icon-badge "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></div><h3>You choose</h3><p>Say yes to the bookings that suit you. No minimum hours.</p></div>
       <div><div class="icon-badge "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg></div><h3>Paid by EFT</h3><p>We collect payment from owners and pay you by EFT after each booking.</p></div>
     </div>
     <div class="note" style="margin-top:28px">
-      <p><strong>Who we're looking for:</strong> 18 or older, living in or near Walmer, Summerstrand, Mill Park, Lovemore Heights, Sunridge Park or Charlo, reliable, with real experience caring for pets. Your own transport is a big plus.</p>
+      <p><strong>Who we're looking for:</strong> 18 or older, living anywhere in the Eastern Cape, from Gqeberha, Kariega and East London to Makhanda, Mthatha, Jeffreys Bay, Graaff-Reinet and the towns in between, reliable, with real experience caring for pets. Your own transport is a big plus.</p>
     </div>
   </div>
 </section>
@@ -101,12 +101,21 @@
           <input type="hidden" name="address_lat" data-type="float">
           <input type="hidden" name="address_lon" data-type="float">
         </div>
-        <div class="field">
+        <div class="field" hidden>
+        <label for="province_select">Province</label>
+        <select id="province_select" data-area="province"></select>
+      </div>
+      <div class="field">
+        <label for="home_town_slug">Town or city you live in <span class="req">*</span></label>
+        <select id="home_town_slug" name="home_town_slug" data-area="town" data-label="Town or city you live in" required>
+          <option value="">Choose your town or city</option>
+        </select>
+        <span class="hint" data-area-province-note>We cover towns across the Eastern Cape.</span>
+      </div>
+      <div class="field">
         <label for="home_suburb_slug">Suburb you live in <span class="req">*</span></label>
-        <select id="home_suburb_slug" name="home_suburb_slug" data-label="Suburb you live in" required>
-          <option value="">Choose your suburb</option>
-          <option value="walmer">Walmer</option><option value="summerstrand">Summerstrand</option><option value="mill-park">Mill Park</option><option value="lovemore-heights">Lovemore Heights</option><option value="sunridge-park">Sunridge Park</option><option value="charlo">Charlo</option>
-          <option value="other">Somewhere else (tell us below)</option>
+        <select id="home_suburb_slug" name="home_suburb_slug" data-area="suburb" data-label="Suburb you live in" required>
+          <option value="">Choose your town first</option>
         </select>
       </div>
       <div class="field">
@@ -114,11 +123,17 @@
         <input type="text" id="area_other" name="area_other" maxlength="80" data-label="Other area" autocomplete="address-level3">
       </div>
         <div class="field">
-          <span class="label">Which suburbs can you cover? <span class="req">*</span></span>
-          <div class="options cols-2" data-required-group="suburbs_covered" data-required-message="Choose at least one suburb you can cover."><label class="option compact"><input type="checkbox" name="suburbs_covered" value="walmer" data-type="array" data-label="Suburbs covered"> Walmer</label><label class="option compact"><input type="checkbox" name="suburbs_covered" value="summerstrand" data-type="array" data-label="Suburbs covered"> Summerstrand</label><label class="option compact"><input type="checkbox" name="suburbs_covered" value="mill-park" data-type="array" data-label="Suburbs covered"> Mill Park</label><label class="option compact"><input type="checkbox" name="suburbs_covered" value="lovemore-heights" data-type="array" data-label="Suburbs covered"> Lovemore Heights</label><label class="option compact"><input type="checkbox" name="suburbs_covered" value="sunridge-park" data-type="array" data-label="Suburbs covered"> Sunridge Park</label><label class="option compact"><input type="checkbox" name="suburbs_covered" value="charlo" data-type="array" data-label="Suburbs covered"> Charlo</label></div>
+          <span class="label">Which towns can you cover? <span class="req">*</span></span>
+          <span class="hint">Your own town is ticked for you. Tick any others you can easily get to.</span>
+          <div class="coverage" id="towns_covered_box" data-required-group="towns_covered" data-required-message="Choose at least one town you can cover."></div>
+        </div>
+        <div class="field" id="suburbs_covered_field" hidden>
+          <span class="label">Only certain suburbs? <span class="muted small">(optional)</span></span>
+          <span class="hint">Leave these blank to cover the whole town. If you tick suburbs in a town, we'll only offer you bookings in those suburbs there.</span>
+          <div class="coverage" id="suburbs_covered_box"></div>
         </div>
         <div class="field">
-          <label for="travel_km">How far will you travel for a sitting? <span class="req">*</span></label>
+          <label for="travel_km">How far from home will you travel to sit? <span class="req">*</span></label>
           <select id="travel_km" name="travel_km" required data-type="int" data-label="Will travel" style="max-width:280px">
             <option value="">Choose a distance</option>
             <option value="3">Up to 3 km (my area only)</option>
@@ -127,7 +142,11 @@
             <option value="15">Up to 15 km</option>
             <option value="20">Up to 20 km</option>
             <option value="30">Up to 30 km</option>
+            <option value="50">Up to 50 km</option>
+            <option value="75">Up to 75 km</option>
+            <option value="100">Up to 100 km</option>
           </select>
+          <span class="hint">Measured from your home. We use it to offer you bookings close enough to reach.</span>
         </div>
         <label class="consent"><input type="checkbox" name="has_transport" data-type="bool" data-label="Own transport"> <span>I have my own transport</span></label>
       </fieldset>
@@ -140,6 +159,24 @@
         <div class="field">
           <span class="label">Pets you're happy to care for <span class="req">*</span></span>
           <div class="options cols-2" data-required-group="pet_types" data-required-message="Choose at least one type of pet you care for."><label class="option compact"><input type="checkbox" name="pet_types" value="dog" data-type="array" data-label="Pets they care for"> Dogs</label><label class="option compact"><input type="checkbox" name="pet_types" value="cat" data-type="array" data-label="Pets they care for"> Cats</label><label class="option compact"><input type="checkbox" name="pet_types" value="bird" data-type="array" data-label="Pets they care for"> Birds</label><label class="option compact"><input type="checkbox" name="pet_types" value="small_pet" data-type="array" data-label="Pets they care for"> Rabbits & small pets</label><label class="option compact"><input type="checkbox" name="pet_types" value="fish" data-type="array" data-label="Pets they care for"> Fish</label><label class="option compact"><input type="checkbox" name="pet_types" value="other" data-type="array" data-label="Pets they care for"> Other</label></div>
+        </div>
+        <div class="field">
+          <span class="label">Your preferred starting rates <span class="muted small">(optional)</span></span>
+          <span class="hint">What you'd like to earn, from, for a simple booking: one or two pets and no extras. Extra pets, puppies, medication or holidays add to this. Leave a box blank for a service you don't offer.</span>
+          <div class="field-row field-row-3">
+            <div class="field">
+              <label for="rate_visit_from">Single visit, from R</label>
+              <input type="number" id="rate_visit_from" name="rate_visit_from" min="0" max="5000" step="5" inputmode="numeric" data-type="int" data-label="Preferred rate, single visit (from R)">
+            </div>
+            <div class="field">
+              <label for="rate_day_from">Two visits a day, from R</label>
+              <input type="number" id="rate_day_from" name="rate_day_from" min="0" max="5000" step="5" inputmode="numeric" data-type="int" data-label="Preferred rate, two visits a day (from R)">
+            </div>
+            <div class="field">
+              <label for="rate_night_from">House sit per night, from R</label>
+              <input type="number" id="rate_night_from" name="rate_night_from" min="0" max="5000" step="5" inputmode="numeric" data-type="int" data-label="Preferred rate, house sit per night (from R)">
+            </div>
+          </div>
         </div>
         <div class="field">
           <label for="availability">When are you usually available?</label>
@@ -205,7 +242,7 @@
     <div class="footer-grid">
       <div>
         <img class="footer-logo" src="/img/fur-kids-logo-white.svg" alt="Fur Kids Home Sitters" width="565" height="200" loading="lazy">
-        <p>Trusted, vetted pet sitters in Gqeberha. Your fur kids stay happy at home while you're away.</p>
+        <p>Trusted, vetted pet sitters across the Eastern Cape. Your fur kids stay happy at home while you're away.</p>
       </div>
       <div>
         <h4>Get started</h4>
@@ -221,7 +258,7 @@
       </div>
       <div>
         <h4>Areas we cover</h4>
-        <ul><li>Walmer</li><li>Summerstrand</li><li>Mill Park</li><li>Lovemore Heights</li><li>Sunridge Park</li><li>Charlo</li></ul>
+        <ul><li>Gqeberha and Kariega</li><li>East London</li><li>Jeffreys Bay</li><li>Makhanda</li><li>Mthatha</li><li><a href="/sitters.html">All Eastern Cape towns</a></li></ul>
       </div>
       <div>
         <h4>Talk to us</h4>
@@ -236,7 +273,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>&copy; <span id="year">2026</span> Fur Kids Home Sitters. Gqeberha, Nelson Mandela Bay.</span>
+      <span>&copy; <span id="year">2026</span> Fur Kids Home Sitters. Based in Gqeberha, serving the Eastern Cape.</span>
       <span><a href="/terms.html">Terms</a> &middot; <a href="/privacy.html">Privacy</a></span>
     </div>
   </div>
@@ -244,7 +281,10 @@
 <a class="wa-float" data-wa="Hi Fur Kids Home Sitters! I have a question." href="/contact.html" aria-label="Chat to us on WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg></a>
 <script src="/js/settings.js" defer></script>
 <script src="/js/config.js" defer></script>
+<script src="/js/areas-data.js" defer></script>
+<script src="/js/areas.js" defer></script>
 <script src="/js/forms.js" defer></script>
+<script src="/js/sitter-coverage.js" defer></script>
 <script src="/js/photos.js" defer></script>
 <script src="/js/address.js" defer></script>
 <script src="/js/site.js" defer></script>

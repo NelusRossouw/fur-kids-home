@@ -51,6 +51,16 @@
         data[el.name] = v === "" ? null : v;
       }
     });
+    // No suburb picked (not listed, or a town without suburbs): save the area
+    // with its town, e.g. "Wavecrest, Jeffreys Bay" or just "Graaff-Reinet", so
+    // it reads well everywhere the booking is shown.
+    var town = form.querySelector('select[data-area="town"]');
+    var sub = form.querySelector('select[data-area="suburb"]');
+    if (town && town.value && window.FKHAreas && (!sub || !data[sub.name])) {
+      var tn = window.FKHAreas.shortTown(town.value);
+      var typed = data.area_other || "";
+      data.area_other = (typed && typed.toLowerCase().indexOf(tn.toLowerCase()) === -1 ? typed + ", " + tn : (typed || tn)).slice(0, 80);
+    }
     data.source = sourceTag();
     return data;
   }
