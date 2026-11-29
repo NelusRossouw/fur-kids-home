@@ -320,7 +320,8 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .cal-nav .btn-small { min-width: 44px; min-height: 44px; font-size: 1.05rem; }
 .cal-title { flex: 1 1 auto; margin: 0; font-size: 1.35rem; text-align: center; min-width: 9em; }
 .cal-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin-bottom: 10px; }
-@media (min-width: 820px) { .cal-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (min-width: 820px) { .cal-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1180px) { .cal-filters { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
 .cal-filter { display: grid; gap: 2px; font-size: .85rem; font-weight: 700; color: var(--muted); min-width: 0; }
 .cal-filter select, .cal-filter input { width: 100%; min-width: 0; min-height: 44px; padding: 6px 8px; font-size: 16px; /* 16px stops iPhone zooming in */
   border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
@@ -400,3 +401,8 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .daysoff-item { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; background: #fff;
   border: 1px solid var(--line); border-left: 4px solid var(--ember); border-radius: 10px; padding: 10px 12px; }
 .daysoff-form .cal-two input { font-size: 16px; }
+
+/* Town filter next to the list chips (bookings and sitters) */
+.chips .town-filter { min-height: 36px; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line, #E8D9C4); font: inherit; font-size: 16px; max-width: 220px; background: #fff; }
+.field-row-3 { display: grid; gap: 0 12px; }
+@media (min-width: 720px) { .field-row-3 { grid-template-columns: 1fr 1fr 1fr; } }

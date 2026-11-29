@@ -32,7 +32,7 @@
     if (!info) { status("We couldn't find this review link. Please use the link we sent you, or contact us.", "error"); return; }
     $("rv-title").textContent = "How was your " + (SERVICES[info.service_code] || "sitting") + (info.owner_first_name ? ", " + info.owner_first_name : "") + "?";
     if (info.sitter_name) $("rv-lead").textContent = "Thank you for trusting us with your fur kids. Tell us how " + info.sitter_name +
-      " did. Your review helps other pet owners in Gqeberha, and it means a lot to your sitter.";
+      " did. Your review helps other pet owners in your area, and it means a lot to your sitter.";
     if (info.already_reviewed) { status("Thank you, we already have your review for this sitting.", "ok"); return; }
     if (!info.completed) { status("You'll be able to leave a review here once your sitting is completed.", "info"); return; }
     $("rv-name").value = info.suggested_name || "";

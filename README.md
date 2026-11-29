@@ -1,6 +1,6 @@
 # Fur Kids Home Sitters website
 
-The website for **Fur Kids Home Sitters**, trusted pet sitters in Gqeberha.
+The website for **Fur Kids Home Sitters**, trusted pet sitters across the Eastern Cape (based in Gqeberha).
 Live address (once the domain is active): https://furkidshome.co.za
 
 It's a plain static site: HTML, CSS and a little JavaScript. There's nothing to install
@@ -16,7 +16,7 @@ public/                 The website itself (this is what gets hosted)
   book.html             Book a sitter (request form)
   become-a-sitter.html  Sitter application form
   about.html            Trust and vetting, about us
-  sitters.html          Our sitters, filterable by suburb (approved sitters who agreed to be shown)
+  sitters.html          Our sitters, filterable by town and suburb (approved sitters who agreed to be shown)
   review.html           "How did we do?" page that sends clients to your Google review link
   contact.html          Contact details and message form
   terms.html            Terms (placeholder, needs an attorney's review)
@@ -57,8 +57,15 @@ supabase/functions/       Edge Functions (notify-checkin: check-in emails via Re
   (or "Get more reviews"), copy the link, and paste it into `googleReviewUrl` in the same file.
   Until then the "Leave us a Google review" links stay hidden and `/review.html` asks for feedback
   by the contact form instead.
-- **Prices, text, suburbs:** edit the HTML pages directly. Suburbs also live in the
-  `suburbs` table in Supabase, so add new ones in both places.
+- **Prices and text:** edit the HTML pages directly. Prices show as "from" prices: the
+  final price depends on the extras in the quote.
+- **Areas (province > town or city > suburb):** the list lives in `public/js/areas-data.js`
+  and in the Supabase tables `provinces`, `towns` and `suburbs`. The site shows the live
+  Supabase list when it can, and the file otherwise, so add a new town or suburb in both:
+  add it to the file, then run `node scripts/build-areas-sql.mjs` and paste the output in the
+  SQL Editor (it only adds or updates rows). Only the Eastern Cape is switched on. To open
+  another province later: `update public.provinces set active = true where code = 'western-cape';`,
+  set `active: true` on it in the file, and add its towns.
 
 ## Hosting (free): Cloudflare Pages
 
@@ -121,7 +128,7 @@ Go to `/admin/` on the site (for example https://fur-kids-home.pages.dev/admin/)
 It shows every booking request, sitter application and contact message, and lets you:
 
 - move a booking from **new > contacted > matched > quoted > paid > completed**
-- pick the sitter (approved sitters who cover that suburb and service are listed first)
+- pick the sitter (approved sitters within their travel distance, or who cover that town and suburb, and offer the service, are listed first)
 - record the price quoted, the Yoco reference and the date the owner paid
 - record the sitter's payout, the EFT date and reference, and see what you keep
 - tick off sitter vetting (ID, references, interview, criminal check) and approve sitters
@@ -130,13 +137,15 @@ It shows every booking request, sitter application and contact message, and lets
 
 **Showing a sitter on the website:** open the sitter, tick **Show on the website** (only once
 they've agreed), optionally set the name shown (for example "Thandi M.") and a short intro, and
-make sure their status is **approved**. They then appear on `/sitters.html` under every suburb
+make sure their status is **approved**. They then appear on `/sitters.html` under every town and suburb
 they cover. Only their display name, intro, areas, services, pets and completed vetting checks
 are public, never their phone, email or full name.
 
 **Allocating a sitter:** each booking shows every approved sitter with their approximate
 distance from the owner's house (straight line), nearest first, and flags anyone outside the
-travel distance they gave, or who doesn't offer that service. Pet photos, the emergency vet and
+travel distance they gave (sitters choose up to 100 km from home), or who doesn't offer that service.
+It also shows each sitter's preferred starting rate for that service, from their application.
+Without a map pin, sitters are matched on the towns and suburbs they cover. Pet photos, the emergency vet and
 the sitter's photo and home address show in the booking and sitter views. Photos are private:
 they're shown to you through links that expire after an hour.
 
@@ -276,7 +285,7 @@ The **Statistics** tab in the dashboard shows, for the last 3, 6 or 12 months or
 - repeat customers
 - revenue month by month, as a chart and a table
 - where requests are now (new, quoted, paid and so on)
-- results by service and by suburb
+- results by service, by town and by suburb
 - each sitter's paid bookings, payouts, check-ins and rating
 
 It's worked out from the data already in the dashboard, so it needs no setup. Revenue counts the quoted price of paid bookings, in the month the owner paid.

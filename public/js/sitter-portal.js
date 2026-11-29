@@ -17,8 +17,6 @@
   var KEY = C.supabaseAnonKey || "";
   var SESSION_KEY = "fkh-sitter-session";
   var SERVICES = { house_sit: "House sitting", drop_in_twice_daily: "Twice-daily visits", drop_in_once: "Single visit" };
-  var AREAS = { "walmer": "Walmer", "summerstrand": "Summerstrand", "mill-park": "Mill Park",
-    "lovemore-heights": "Lovemore Heights", "sunridge-park": "Sunridge Park", "charlo": "Charlo" };
   var PET_TYPE = { dog: "Dog", cat: "Cat", bird: "Bird", small_pet: "Small pet", fish: "Fish", other: "Other" };
   var VIEWS = ["view-noconfig", "view-login", "view-forgot", "view-setpw", "view-notlinked", "view-app"];
 
@@ -577,7 +575,7 @@
   }
 
   function card(b) {
-    var where = b.suburb_slug ? (AREAS[b.suburb_slug] || b.suburb_slug) : (b.area_other || "");
+    var where = window.FKHAreas ? window.FKHAreas.label(b.suburb_slug, b.area_other) : (b.suburb_slug || b.area_other || "");
     var c = h("article", { class: "panel sitting" },
       h("div", { class: "sitting-head" },
         h("div", null,

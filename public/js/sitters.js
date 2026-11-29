@@ -1,4 +1,5 @@
-/* "Our sitters" page: lists approved sitters who agreed to be shown, by suburb.
+/* "Our sitters" page: lists approved sitters who agreed to be shown, filtered
+   by town or city and, optionally, suburb (areas from js/areas.js).
 
    Calls the read-only database function public.public_sitters(), which returns
    only public columns (display name, short blurb, areas, services, pets and which
@@ -10,18 +11,23 @@
   var url = (C.supabaseUrl || "").replace(/\/+$/, "");
   var key = C.supabaseAnonKey || "";
 
-  var AREAS = { "walmer": "Walmer", "summerstrand": "Summerstrand", "mill-park": "Mill Park",
-    "lovemore-heights": "Lovemore Heights", "sunridge-park": "Sunridge Park", "charlo": "Charlo" };
+  var A = window.FKHAreas;
   var SERVICES = { house_sit: "House sitting", drop_in_twice_daily: "Twice-daily visits", drop_in_once: "Single visits" };
   var PETS = { dog: "Dogs", cat: "Cats", bird: "Birds", small_pet: "Small pets", fish: "Fish", other: "Other pets" };
 
   var list = document.getElementById("sitter-list");
   var empty = document.getElementById("sitter-empty");
   var count = document.getElementById("sitter-count");
-  var chips = document.querySelectorAll(".area-chip");
+  var townSel = document.getElementById("f_town");
+  var subSel = document.getElementById("f_sub");
+  var subField = document.getElementById("f_sub_field");
   var sitters = [];
-  var area = new URLSearchParams(location.search).get("area") || "";
-  if (!AREAS[area]) area = "";
+  var qs = new URLSearchParams(location.search);
+  var area = qs.get("area") || "";          // suburb slug
+  var town = qs.get("town") || "";
+  if (!A.suburb(area)) area = "";
+  if (area) town = A.townOf(area);
+  if (!A.town(town)) town = "";
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -57,7 +63,8 @@
     if (s.photo_path) loadPhoto(s.photo_path, avatar, s.public_name);
     var who = el("div");
     who.appendChild(el("h3", null, s.public_name));
-    if (s.home_suburb_slug) who.appendChild(el("p", "muted small", "Lives in " + (AREAS[s.home_suburb_slug] || s.home_suburb_slug)));
+    var home = A.label(s.home_suburb_slug, null, s.home_town_slug);
+    if (home) who.appendChild(el("p", "muted small", "Lives in " + home));
     if (s.review_count) {
       var rt = el("p", "small sitter-rating");
       rt.appendChild(el("span", "star-line", "★"));
@@ -69,7 +76,7 @@
     if (s.blurb) c.appendChild(el("p", "sitter-blurb", s.blurb));
 
     var dl = el("dl", "sitter-facts");
-    [["Areas", names(s.suburbs_covered, AREAS).join(", ")],
+    [["Areas", coverText(s)],
      ["Services", names(s.services_offered, SERVICES).join(", ")],
      ["Pets", names(s.pet_types, PETS).join(", ")]].forEach(function (p) {
       if (!p[1]) return;
@@ -86,32 +93,69 @@
     if (checks.children.length) c.appendChild(checks);
 
     var a = el("a", "btn btn-primary btn-block", "Request " + s.public_name.split(" ")[0]);
-    a.href = "/book.html" + (area ? "?area=" + encodeURIComponent(area) : "");
+    a.href = bookLink();
     c.appendChild(a);
     return c;
   }
 
+  // "Gqeberha (Walmer, Charlo), Jeffreys Bay"
+  function coverText(s) {
+    var subs = s.suburbs_covered || [], out = [], done = {};
+    (s.towns_covered || []).forEach(function (t) {
+      var mine = subs.filter(function (x) { return A.townOf(x) === t; });
+      mine.forEach(function (x) { done[x] = true; });
+      out.push(A.shortTown(t) + (mine.length ? " (" + mine.map(function (x) { return A.suburb(x).name; }).join(", ") + ")" : ""));
+    });
+    subs.forEach(function (x) { if (!done[x]) out.push(A.label(x)); });
+    return out.join(", ");
+  }
+  function fits(s) { return !town || A.covers(s, { town_slug: town, suburb_slug: area || null }); }
+  function bookLink() {
+    var p = [];
+    if (town) p.push("town=" + encodeURIComponent(town));
+    if (area) p.push("area=" + encodeURIComponent(area));
+    return "/book.html" + (p.length ? "?" + p.join("&") : "");
+  }
+
+  function fillFilters() {
+    var counts = {};
+    sitters.forEach(function (s) {
+      A.towns().forEach(function (t) { if (A.covers(s, { town_slug: t.slug })) counts[t.slug] = (counts[t.slug] || 0) + 1; });
+    });
+    A.fillTownSelect(townSel, town, { placeholder: "All towns in the Eastern Cape", counts: counts });
+    var subs = town ? A.suburbsOf(town) : [];
+    subSel.textContent = "";
+    var o = document.createElement("option"); o.value = ""; o.textContent = "Anywhere in " + (town ? A.shortTown(town) : "town");
+    subSel.appendChild(o);
+    subs.forEach(function (x) {
+      var op = document.createElement("option"); op.value = x.slug; op.textContent = x.name;
+      if (x.slug === area) op.selected = true;
+      subSel.appendChild(op);
+    });
+    subField.hidden = !subs.length;
+  }
+
   function render() {
-    chips.forEach(function (ch) { ch.setAttribute("aria-pressed", String(ch.getAttribute("data-area") === area)); });
-    var shown = sitters.filter(function (s) { return !area || (s.suburbs_covered || []).indexOf(area) !== -1; });
+    fillFilters();
+    var shown = sitters.filter(fits);
     list.textContent = "";
     shown.forEach(function (s) { list.appendChild(card(s)); });
-    var where = area ? AREAS[area] : "Gqeberha";
+    var where = area ? A.label(area) : town ? A.shortTown(town) : "the Eastern Cape";
     count.textContent = shown.length ? shown.length + (shown.length === 1 ? " sitter" : " sitters") + " in " + where : "";
     empty.hidden = !!shown.length;
     document.getElementById("sitter-empty-title").textContent = "We're vetting new sitters for " + where;
-    document.getElementById("sitter-empty-book").href = "/book.html" + (area ? "?area=" + encodeURIComponent(area) : "");
+    document.getElementById("sitter-empty-book").href = bookLink();
   }
 
-  chips.forEach(function (ch) {
-    ch.addEventListener("click", function () {
-      area = ch.getAttribute("data-area");
-      var u = new URL(location.href);
-      if (area) u.searchParams.set("area", area); else u.searchParams.delete("area");
-      history.replaceState(null, "", u);
-      render();
-    });
-  });
+  function setUrl() {
+    var u = new URL(location.href);
+    if (town) u.searchParams.set("town", town); else u.searchParams.delete("town");
+    if (area) u.searchParams.set("area", area); else u.searchParams.delete("area");
+    history.replaceState(null, "", u);
+  }
+  townSel.addEventListener("change", function () { town = townSel.value; area = ""; setUrl(); render(); });
+  subSel.addEventListener("change", function () { area = subSel.value; setUrl(); render(); });
+  document.addEventListener("fkh:areas", function () { render(); });
 
   if (!url || !key || url.indexOf("YOUR-") !== -1) { render(); return; }
   count.textContent = "Loading sitters...";

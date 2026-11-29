@@ -99,7 +99,47 @@
     return Math.round(ms / 86400000);
   }
   function today() { return dateInput(new Date().toISOString()); }
-  function suburbName(slug, other) { return slug ? (state.suburbs[slug] || slug) : (other || ""); }
+  // Service areas (js/areas.js): "Walmer, Gqeberha", or the typed area.
+  var AR = window.FKHAreas;
+  function suburbName(slug, other) { return AR.label(slug, other) || (slug ? (state.suburbs[slug] || slug) : (other || "")); }
+  function bookingTown(b) { return b.town_slug || AR.townOf(b.suburb_slug) || null; }
+  function sitterHomeTown(s) { return s.home_town_slug || AR.townOf(s.home_suburb_slug) || null; }
+  // Towns a sitter covers: the towns they ticked, plus the towns of any suburbs they ticked.
+  function sitterTowns(s) {
+    var out = (s.towns_covered || []).slice();
+    (s.suburbs_covered || []).forEach(function (x) { var t = AR.townOf(x); if (t && out.indexOf(t) === -1) out.push(t); });
+    return out;
+  }
+  function sitterCovers(s, b) {
+    var t = bookingTown(b);
+    // Sitters from before towns existed: their suburbs still count, and their towns are worked out from them.
+    var sc = { suburbs_covered: s.suburbs_covered, towns_covered: (s.towns_covered && s.towns_covered.length) ? s.towns_covered : sitterTowns(s) };
+    return AR.covers(sc, { suburb_slug: b.suburb_slug, town_slug: t });
+  }
+  // "Gqeberha (Walmer, Charlo), Jeffreys Bay"
+  function coverText(s) {
+    var subs = s.suburbs_covered || [], out = [], done = {};
+    sitterTowns(s).forEach(function (t) {
+      var mine = subs.filter(function (x) { return AR.townOf(x) === t; });
+      mine.forEach(function (x) { done[x] = true; });
+      var whole = (s.towns_covered || []).indexOf(t) !== -1;
+      out.push(AR.shortTown(t) + (mine.length ? " (" + mine.map(function (x) { return (AR.suburb(x) || {}).name || x; }).join(", ") + ")" : whole ? "" : ""));
+    });
+    subs.forEach(function (x) { if (!done[x]) out.push(state.suburbs[x] || x); });
+    return out.join(", ");
+  }
+  function rateText(s) {
+    var p = [["rate_visit_from", "visit"], ["rate_day_from", "day (2 visits)"], ["rate_night_from", "night"]]
+      .filter(function (k) { return s[k[0]] != null; }).map(function (k) { return "from " + rand(s[k[0]]) + " a " + k[1]; });
+    return p.join(" · ");
+  }
+  function townFilterFits(r, tab) {
+    var t = state.townFilter;
+    if (!t) return true;
+    if (tab === "bookings") return bookingTown(r) === t;
+    if (tab === "sitters") return sitterHomeTown(r) === t || sitterTowns(r).indexOf(t) !== -1;
+    return true;
+  }
   function serviceName(code) { return state.services[code] || code; }
   function pets(list) { return (list || []).map(function (p) { return PET_LABELS[p] || p; }).join(", "); }
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
@@ -286,8 +326,17 @@
       api("message_templates?select=*&order=sort_order,id").catch(function () { return null; }),
       api("customer_ratings?select=*&order=created_at.desc&limit=5000").catch(function () { return null; }),
       // Sitters' days off: null until the sitter availability SQL has been run.
-      api("sitter_unavailable_days?select=*&order=start_date&limit=5000").catch(function () { return null; })
+      api("sitter_unavailable_days?select=*&order=start_date&limit=5000").catch(function () { return null; }),
+      // Service areas (province > town > suburb): null until the service areas SQL has been run.
+      Promise.all([api("provinces?select=*&order=sort_order"), api("towns?select=*&order=name"),
+        api("suburbs?select=slug,name,town_slug,active&order=name")]).catch(function () { return null; })
     ]).then(function (r) {
+      state.areasReady = !!r[14];
+      if (r[14]) AR.setData({
+        provinces: r[14][0],
+        towns: r[14][1].map(function (t) { return { slug: t.slug, name: t.name, province: t.province_code, district: t.district, active: t.active }; }),
+        suburbs: r[14][2].filter(function (x) { return x.town_slug; }).map(function (x) { return { slug: x.slug, name: x.name, town: x.town_slug, active: x.active }; })
+      });
       state.suburbs = {}; r[0].forEach(function (s) { state.suburbs[s.slug] = s.name; });
       state.services = {}; r[1].forEach(function (s) { state.services[s.code] = s.name; });
       state.serviceRows = r[1]; state.rates = (r[6] && r[6][0]) || null; state.extras = r[7] || [];
@@ -319,17 +368,19 @@
     return 2 * R * Math.asin(Math.sqrt(x));
   }
   function sitterDistance(s, b) {
-    return distanceKm(Number(s.address_lat), Number(s.address_lon), Number(b.address_lat), Number(b.address_lon));
+    // A missing map pin must stay "unknown" (Number(null) would be 0, a point off the coast of Africa).
+    function n(v) { return v == null || v === "" ? null : Number(v); }
+    return distanceKm(n(s.address_lat), n(s.address_lon), n(b.address_lat), n(b.address_lon));
   }
   function fmtKm(d) { return d == null ? "" : (d < 10 ? d.toFixed(1) : Math.round(d)) + " km"; }
   // A good fit offers the service and either lives within their travel distance
-  // of the owner's address, or covers the owner's suburb.
+  // of the owner's address, or (with no map pin) covers the owner's town and suburb.
   function sitterFits(s, b) {
     var svc = (s.services_offered || []).indexOf(b.service_code) !== -1;
     if (!svc) return false;
     var d = b.address_lat != null && s.address_lat != null ? sitterDistance(s, b) : null;
     if (d != null && s.travel_km) return d <= s.travel_km;
-    return !!(b.suburb_slug && (s.suburbs_covered || []).indexOf(b.suburb_slug) !== -1);
+    return sitterCovers(s, b);
   }
 
   // ---------------------------------------------------------------- pricing
@@ -503,16 +554,17 @@
         state.filter[state.tab] = f[0]; renderChips(); renderList();
       } }, f[1]));
     });
+    if (state.tab === "bookings" || state.tab === "sitters") box.appendChild(townSelect(state.townFilter, function (v) { state.townFilter = v; renderList(); }));
   }
 
   function currentRows() {
     var tab = state.tab;
     var f = FILTERS[tab].filter(function (x) { return x[0] === state.filter[tab]; })[0] || FILTERS[tab][0];
-    var rows = state[tab].filter(f[2]);
+    var rows = state[tab].filter(f[2]).filter(function (r) { return townFilterFits(r, tab); });
     if (state.search) {
       var q = state.search;
       rows = rows.filter(function (r) {
-        return [r.full_name, r.email, r.phone, r.street_address, r.vet_name, state.tab === "customers" ? customerSearchText(r) : "", (Array.isArray(r.pets) ? r.pets.map(function (p) { return p.name; }).join(" ") : ""), suburbName(r.suburb_slug || r.home_suburb_slug, r.area_other), r.yoco_reference, r.payment_reference, r.zoho_invoice_number]
+        return [r.full_name, r.email, r.phone, r.street_address, r.vet_name, state.tab === "customers" ? customerSearchText(r) : "", (Array.isArray(r.pets) ? r.pets.map(function (p) { return p.name; }).join(" ") : ""), suburbName(r.suburb_slug || r.home_suburb_slug, r.area_other), AR.townName(r.town_slug || r.home_town_slug || ""), r.yoco_reference, r.payment_reference, r.zoho_invoice_number]
           .join(" ").toLowerCase().indexOf(q) !== -1;
       });
     }
@@ -552,7 +604,7 @@
             h("span", { class: "badge s-" + r.status, text: r.status })),
           h("span", { class: "meta" },
             "Lives in ", h("b", { text: suburbName(r.home_suburb_slug, r.area_other) }),
-            " · Covers ", (r.suburbs_covered || []).map(function (s) { return state.suburbs[s] || s; }).join(", "),
+            " · Covers ", coverText(r), r.travel_km ? " · Up to " + r.travel_km + " km" : "",
             " · ", (r.services_offered || []).map(serviceName).join(", "),
             " · Applied " + fmtDate(r.created_at)));
       } else if (state.tab === "reviews") {
@@ -695,24 +747,25 @@
     var box = h("div", null, h("h3", { text: "Sitters by distance" }));
     if (!approved.length) { box.appendChild(h("p", { class: "muted", text: "No approved sitters yet." })); return box; }
     if (b.address_lat == null) box.appendChild(h("p", { class: "muted small",
-      text: "This owner didn't pick an address from the lookup, so distances can't be worked out. Sitters are matched on suburb instead." }));
+      text: "This owner didn't pick an address from the lookup, so distances can't be worked out. Sitters are matched on the towns and suburbs they cover instead." }));
     var rows = approved.map(function (s) {
       var d = sitterDistance(s, b);
       return { s: s, d: d, svc: (s.services_offered || []).indexOf(b.service_code) !== -1,
         out: d != null && s.travel_km ? d > s.travel_km : null };
     }).sort(function (x, y) { return (x.d == null ? 1e9 : x.d) - (y.d == null ? 1e9 : y.d); });
     var table = h("table", { class: "dist-table" },
-      h("thead", null, h("tr", null, h("th", { text: "Sitter" }), h("th", { text: "Distance" }), h("th", { text: "Travels" }), state.rates ? h("th", { text: "Travel charge" }) : null, state.reviewsReady ? h("th", { text: "Rating" }) : null, h("th", { text: "Fit" }), h("th"))),
+      h("thead", null, h("tr", null, h("th", { text: "Sitter" }), h("th", { text: "Distance" }), h("th", { text: "Travels" }), h("th", { text: "Their rate" }), state.rates ? h("th", { text: "Travel charge" }) : null, state.reviewsReady ? h("th", { text: "Rating" }) : null, h("th", { text: "Fit" }), h("th"))),
       h("tbody", null, rows.map(function (r) {
         var flags = [];
         if (!r.svc) flags.push(h("span", { class: "badge s-cancelled", text: "Doesn't offer " + serviceName(b.service_code).toLowerCase() }));
         if (r.out === true) flags.push(h("span", { class: "badge owed", text: "Outside their range" }));
         if (r.out === false && r.svc) flags.push(h("span", { class: "badge s-paid", text: "In range" }));
-        if (r.out === null && r.svc) flags.push(h("span", { class: "badge", text: (r.s.suburbs_covered || []).indexOf(b.suburb_slug) !== -1 ? "Covers suburb" : "Check area" }));
+        if (r.out === null && r.svc) flags.push(h("span", { class: "badge", text: sitterCovers(r.s, b) ? "Covers this area" : "Check area" }));
         return h("tr", { class: r.s.id === b.matched_sitter_application_id ? "current" : null },
           h("td", { text: r.s.full_name }),
           h("td", { text: r.d == null ? "Unknown" : "≈ " + fmtKm(r.d) }),
           h("td", { text: r.s.travel_km ? r.s.travel_km + " km" : "Not given" }),
+          h("td", { text: (function (k) { return r.s[k] != null ? "from " + rand(r.s[k]) : "Not given"; })(b.service_code === "house_sit" ? "rate_night_from" : b.service_code === "drop_in_twice_daily" ? "rate_day_from" : "rate_visit_from") }),
           state.rates ? h("td", { text: r.d == null ? "Unknown" : fmtTravel(travelFor(r.s, b)) }) : null,
           state.reviewsReady ? h("td", { text: (function (x) { return x.n ? x.avg.toFixed(1) + " ★ (" + x.n + ")" : "None yet"; })(sitterRating(r.s.id)) }) : null,
           h("td", null, h("div", { class: "flags" }, flags)),
@@ -940,12 +993,13 @@
       h("h3", { text: "Application" }),
       facts([
         ["Home address", s.street_address ? s.street_address + " (private)" : null],
-        ["Will travel", s.travel_km ? "Up to " + s.travel_km + " km" : null],
+        ["Will travel", s.travel_km ? "Up to " + s.travel_km + " km from home" : null],
         ["Website", s.website_consent ? "Agreed to be shown on the website" : "Has NOT agreed to be shown on the website"],
         ["Sitter portal", s.user_id ? "Has a login" : (s.status === "approved"
           ? "No login yet. Invite them: Supabase > Authentication > Users > Invite user, with " + s.email
           : "Approve them first, then invite them to the portal")],
-        ["Covers", (s.suburbs_covered || []).map(function (x) { return state.suburbs[x] || x; }).join(", ")],
+        ["Covers", coverText(s)],
+        ["Preferred rates", rateText(s) || "Not given"],
         ["Services", (s.services_offered || []).map(serviceName).join(", ")],
         ["Pets", pets(s.pet_types)],
         ["Own transport", s.has_transport ? "Yes" : "No"],
@@ -1717,7 +1771,8 @@
           })))) : h("p", { class: "muted", text: "Nothing in this period yet." }));
     }
     wrap.appendChild(groupTable("By service", function (b) { return b.service_code; }, serviceName));
-    wrap.appendChild(groupTable("By suburb", function (b) { return b.suburb_slug || "other"; }, function (k) { return k === "other" ? "Other areas" : suburbName(k); }));
+    wrap.appendChild(groupTable("By town or city", function (b) { return bookingTown(b) || "other"; }, function (k) { return k === "other" ? "Town not known" : AR.townName(k); }));
+    wrap.appendChild(groupTable("By suburb", function (b) { return b.suburb_slug || "other"; }, function (k) { return k === "other" ? "Typed areas" : suburbName(k); }));
 
     // Sitter activity in the period.
     var sitterRows = state.sitters.filter(function (s) { return s.status === "approved" || sold.some(function (b) { return b.matched_sitter_application_id === s.id; }); }).map(function (s) {
@@ -1941,13 +1996,28 @@
     return { el: h("div", { class: "checks checks-inline" }, boxes.map(function (b) { return h("label", null, b.cb, b.label); })),
       values: function () { return boxes.filter(function (b) { return b.cb.checked; }).map(function (b) { return b.v; }); } };
   }
-  function suburbPicker(slug, other) {
-    var sel = h("select", null, h("option", { value: "" }, "Other area (type it below)"),
-      Object.keys(state.suburbs).sort(function (a, b) { return state.suburbs[a].localeCompare(state.suburbs[b]); }).map(function (k) {
-        return h("option", { value: k, selected: k === slug }, state.suburbs[k]);
-      }));
+  // Town select for list and calendar filters: "All towns", then towns grouped by district.
+  function townSelect(value, onchange) {
+    var sel = h("select", { class: "town-filter", "aria-label": "Town or city", onchange: function () { onchange(sel.value); } });
+    AR.fillTownSelect(sel, value || "", { placeholder: "All towns" });
+    return sel;
+  }
+  // Town, then suburb (only that town's suburbs), then "Other area" text.
+  function suburbPicker(slug, other, townSlug) {
+    var town = h("select");
+    AR.fillTownSelect(town, townSlug || AR.townOf(slug) || "", { placeholder: "Choose the town or city" });
+    var sel = h("select");
+    function fillSubs(keep) {
+      sel.textContent = "";
+      sel.appendChild(h("option", { value: "" }, "Not listed / whole town (type below if needed)"));
+      AR.suburbsOf(town.value).forEach(function (x) { sel.appendChild(h("option", { value: x.slug, selected: x.slug === keep }, x.name)); });
+      // A suburb not in the list for this town (older data) stays selectable.
+      if (keep && !sel.value) sel.appendChild(h("option", { value: keep, selected: true }, state.suburbs[keep] || keep));
+    }
+    fillSubs(slug);
+    town.addEventListener("change", function () { fillSubs(""); });
     var oth = txt(other, 80, { placeholder: "Area, if not in the list" });
-    return { sel: sel, other: oth };
+    return { town: town, sel: sel, other: oth };
   }
   function petTypeOptions() { return Object.keys(PET_TYPE).map(function (k) { return [k, PET_TYPE[k]]; }); }
   function serviceOptions() { return SERVICE_CODES.map(function (c) { return [c, serviceName(c)]; }); }
@@ -2017,7 +2087,7 @@
       wa: h("input", { type: "checkbox", checked: b.whatsapp_ok !== false }),
       service: h("select", null, serviceOptions().map(function (o) { return h("option", { value: o[0], selected: o[0] === b.service_code }, o[1]); })),
       start: h("input", { type: "date", value: b.start_date || "" }), end: h("input", { type: "date", value: b.end_date || "" }),
-      sub: suburbPicker(b.suburb_slug, b.area_other), address: txt(b.street_address, 200),
+      sub: suburbPicker(b.suburb_slug, b.area_other, b.town_slug), address: txt(b.street_address, 200),
       count: h("input", { type: "number", min: "1", max: "20", value: b.pet_count || 1 }),
       types: checkGroup(petTypeOptions(), b.pet_types), pets: petsEditor(b.pets),
       details: area(b.pet_details), notes: area(b.notes),
@@ -2030,8 +2100,9 @@
       h("div", { class: "field-row" }, field("Phone", f.phone), h("div", { class: "field" }, h("span", { class: "label", text: "WhatsApp" }), h("label", null, f.wa, " Happy to use WhatsApp"))),
       h("div", { class: "field-row" }, field("Service", f.service), field("Number of pets", f.count)),
       h("div", { class: "field-row" }, field("From", f.start), field("To", f.end)),
-      h("div", { class: "field-row" }, field("Suburb", f.sub.sel), field("Other area", f.sub.other)),
-      field("Street address", f.address, "Changing it clears the map pin; the distance to sitters then uses the suburb."),
+      h("div", { class: "field-row" }, field("Town or city", f.sub.town), field("Suburb", f.sub.sel)),
+      field("Other area", f.sub.other),
+      field("Street address", f.address, "Changing it clears the map pin; the distance to sitters then uses the town and suburb."),
       h("div", { class: "field" }, h("span", { class: "label", text: "Pet types" }), f.types.el),
       h("div", { class: "field" }, h("span", { class: "label", text: "Pets" }), f.pets.el),
       field("Care notes", f.details), field("Other notes from the owner", f.notes),
@@ -2051,7 +2122,10 @@
         vet_name: f.vetName.value.trim() || null, vet_phone: f.vetPhone.value.trim() || null, vet_address: f.vetAddress.value.trim() || null
       };
       if (out.end_date < out.start_date) throw new Error("The end date is before the start date");
-      if (!out.suburb_slug && !out.area_other) throw new Error("Choose a suburb or type the area");
+      if (state.areasReady) out.town_slug = f.sub.town.value || AR.townOf(out.suburb_slug) || null;
+      if (!out.suburb_slug && !out.area_other && !out.town_slug) throw new Error("Choose a town or suburb, or type the area");
+      // A whole-town booking still needs an area for the database: the town's name.
+      if (!out.suburb_slug && !out.area_other) out.area_other = AR.shortTown(out.town_slug);
       if (out.pets.length > out.pet_count) out.pet_count = out.pets.length;
       if (!isNew && out.street_address !== (b.street_address || null)) { out.address_lat = null; out.address_lon = null; }
       if (isNew) { if (!f.consent.checked) throw new Error("Tick that the owner agreed to the privacy policy"); out.popia_consent = true; out.source = "admin"; }
@@ -2105,11 +2179,15 @@
   function sitterForm(s, isNew) {
     var f = { name: txt(s.full_name, 120), email: txt(s.email, 160, { type: "email" }), phone: txt(s.phone, 20, { type: "tel" }),
       wa: h("input", { type: "checkbox", checked: s.whatsapp_ok !== false }),
-      home: suburbPicker(s.home_suburb_slug, s.area_other), address: txt(s.street_address, 200),
+      home: suburbPicker(s.home_suburb_slug, s.area_other, s.home_town_slug), address: txt(s.street_address, 200),
       km: h("input", { type: "number", min: "1", max: "100", value: s.travel_km || "" }),
       transport: h("input", { type: "checkbox", checked: !!s.has_transport }),
-      covers: checkGroup(Object.keys(state.suburbs).sort(function (a, b) { return state.suburbs[a].localeCompare(state.suburbs[b]); })
-        .map(function (k) { return [k, state.suburbs[k]]; }), s.suburbs_covered),
+      towns: checkGroup(AR.towns().map(function (t) { return [t.slug, t.name]; }), (s.towns_covered && s.towns_covered.length) ? s.towns_covered : sitterTowns(s)),
+      covers: checkGroup(Object.keys(state.suburbs).sort(function (a, b) { return suburbName(a).localeCompare(suburbName(b)); })
+        .map(function (k) { return [k, suburbName(k)]; }), s.suburbs_covered),
+      rVisit: h("input", { type: "number", min: "0", max: "5000", step: "5", value: s.rate_visit_from != null ? s.rate_visit_from : "" }),
+      rDay: h("input", { type: "number", min: "0", max: "5000", step: "5", value: s.rate_day_from != null ? s.rate_day_from : "" }),
+      rNight: h("input", { type: "number", min: "0", max: "5000", step: "5", value: s.rate_night_from != null ? s.rate_night_from : "" }),
       services: checkGroup(serviceOptions(), s.services_offered), pets: checkGroup(petTypeOptions(), s.pet_types),
       avail: txt(s.availability, 300), exp: area(s.experience), about: area(s.about),
       consent: h("input", { type: "checkbox" }) };
@@ -2118,9 +2196,13 @@
       h("div", { class: "field-row" }, field("Full name", f.name), field("Email", f.email)),
       h("div", { class: "field-row" }, field("Phone", f.phone), h("div", { class: "field" }, h("span", { class: "label", text: "Contact" }),
         h("label", null, f.wa, " Happy to use WhatsApp"), h("label", null, f.transport, " Has own transport"))),
-      h("div", { class: "field-row" }, field("Home suburb", f.home.sel), field("Other area", f.home.other)),
+      h("div", { class: "field-row" }, field("Home town or city", f.home.town), field("Home suburb", f.home.sel)),
+      field("Other area", f.home.other),
       h("div", { class: "field-row" }, field("Home address (private)", f.address, "Changing it clears the map pin."), field("Will travel up to (km)", f.km)),
-      h("div", { class: "field" }, h("span", { class: "label", text: "Suburbs covered" }), f.covers.el),
+      state.areasReady ? h("div", { class: "field" }, h("span", { class: "label", text: "Towns covered (whole town, unless suburbs in that town are ticked below)" }), f.towns.el) : null,
+      h("div", { class: "field" }, h("span", { class: "label", text: "Suburbs covered (optional: limits them to these suburbs in that town)" }), f.covers.el),
+      state.areasReady ? h("div", { class: "field-row field-row-3" }, field("Preferred rate: single visit, from R", f.rVisit),
+        field("Two visits a day, from R", f.rDay), field("House sit per night, from R", f.rNight)) : null,
       h("div", { class: "field" }, h("span", { class: "label", text: "Services" }), f.services.el),
       h("div", { class: "field" }, h("span", { class: "label", text: "Pets they look after" }), f.pets.el),
       field("Availability", f.avail), field("Experience", f.exp), field("About them", f.about),
@@ -2133,8 +2215,18 @@
         street_address: f.address.value.trim() || null, travel_km: f.km.value ? Number(f.km.value) : null,
         suburbs_covered: f.covers.values(), services_offered: f.services.values(), pet_types: f.pets.values(),
         availability: f.avail.value.trim() || null, experience: req(f.exp.value, "Experience"), about: f.about.value.trim() || null };
-      if (!out.home_suburb_slug && !out.area_other) throw new Error("Choose a home suburb or type the area");
-      if (!out.suburbs_covered.length) throw new Error("Tick at least one suburb covered");
+      if (state.areasReady) {
+        out.home_town_slug = f.home.town.value || AR.townOf(out.home_suburb_slug) || null;
+        out.towns_covered = f.towns.values();
+        [["rate_visit_from", f.rVisit], ["rate_day_from", f.rDay], ["rate_night_from", f.rNight]].forEach(function (k) {
+          var v = k[1].value === "" ? null : Number(k[1].value);
+          if (v != null && (isNaN(v) || v < 0 || v > 5000)) throw new Error("Rates must be between R0 and R5,000");
+          out[k[0]] = v;
+        });
+        if (!out.home_suburb_slug && !out.area_other && out.home_town_slug) out.area_other = AR.shortTown(out.home_town_slug);
+      }
+      if (!out.home_suburb_slug && !out.area_other) throw new Error("Choose a home town or suburb, or type the area");
+      if (!out.suburbs_covered.length && !(out.towns_covered || []).length) throw new Error("Tick at least one town or suburb covered");
       if (!out.services_offered.length) throw new Error("Tick at least one service");
       if (out.travel_km != null && (out.travel_km < 1 || out.travel_km > 100)) throw new Error("Travel distance must be 1 to 100 km");
       if (!isNew && out.street_address !== (s.street_address || null)) { out.address_lat = null; out.address_lon = null; }
@@ -2206,7 +2298,7 @@
       bookingForm({ service_code: "house_sit", pet_count: 1, pet_types: [], pets: [] }, true)));
     else if (tab === "sitters") body.appendChild(h("div", null, h("h2", { id: "detail-title", text: "Add a sitter" }),
       h("p", { class: "muted", text: "For a sitter who applied another way. They start as Applied: tick their checks and approve them after saving." }),
-      sitterForm({ suburbs_covered: [], services_offered: [], pet_types: [] }, true)));
+      sitterForm({ suburbs_covered: [], towns_covered: [], services_offered: [], pet_types: [] }, true)));
     else if (tab === "customers") body.appendChild(h("div", null, h("h2", { id: "detail-title", text: "Add a customer" }),
       customerForm({ whatsapp_ok: true }, true)));
     else return;
@@ -2228,7 +2320,7 @@
   var CAL_SITTER_KEYS = [["a-free", "Available"], ["a-booked", "Booked on a sitting"], ["a-off", "Not available"], ["a-clash", "Booked but marked not available"]];
   var CAL_STATUS = [["open", "Open and confirmed"], ["active", "Not yet completed"], ["all", "All, including cancelled"]]
     .concat(BOOKING_STATUSES.filter(function (s) { return s !== "spam"; }).map(function (s) { return [s, "Only " + s]; }));
-  var cal = { month: "", from: "", to: "", sitter: "", customer: "", status: "open", service: "", bookings: true, sitters: true, view: "grid", day: "" };
+  var cal = { month: "", from: "", to: "", sitter: "", customer: "", status: "open", service: "", town: "", bookings: true, sitters: true, view: "grid", day: "" };
 
   function dAdd(s, n) { var d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function dDay(s) { return (new Date(s + "T12:00:00Z").getUTCDay() + 6) % 7; } // Monday = 0
@@ -2277,6 +2369,7 @@
       if (cal.sitter === "none" && b.matched_sitter_application_id) return false;
       if (cal.sitter && cal.sitter !== "none" && b.matched_sitter_application_id !== cal.sitter) return false;
       if (cal.customer && custKey(b) !== cal.customer) return false;
+      if (cal.town && bookingTown(b) !== cal.town) return false;
       return true;
     }).sort(function (a, b) { return a.start_date < b.start_date ? -1 : a.start_date > b.start_date ? 1 : (a.full_name || "").localeCompare(b.full_name || ""); });
   }
@@ -2286,6 +2379,8 @@
       var s = sitterById(cal.sitter);
       list = s ? [s] : [];
     }
+    // A town chosen: sitters who live in it or cover it.
+    if (cal.town) list = list.filter(function (s) { return sitterHomeTown(s) === cal.town || sitterTowns(s).indexOf(cal.town) !== -1; });
     return list.slice().sort(function (a, b) { return (a.full_name || "").localeCompare(b.full_name || ""); });
   }
   // Each sitter's state on one day: a-free, a-booked, a-off or a-clash.
@@ -2344,7 +2439,8 @@
         .map(function (s) { return [s.id, s.full_name]; })), function (v) { cal.sitter = v; }),
       calSelect("Customer", cal.customer, [["", "All customers"]].concat(custList), function (v) { cal.customer = v; }),
       calSelect("Status", cal.status, CAL_STATUS, function (v) { cal.status = v; }),
-      calSelect("Service", cal.service, [["", "All services"]].concat(state.serviceRows.map(function (s) { return [s.code, s.name]; })), function (v) { cal.service = v; }));
+      calSelect("Service", cal.service, [["", "All services"]].concat(state.serviceRows.map(function (s) { return [s.code, s.name]; })), function (v) { cal.service = v; }),
+      h("label", { class: "cal-filter" }, h("span", { text: "Town" }), townSelect(cal.town, function (v) { cal.town = v; cal.day = ""; renderList(); })));
 
     var showRow = h("div", { class: "chips cal-show" },
       h("button", { class: "chip", type: "button", "aria-pressed": String(cal.bookings), onclick: function () { cal.bookings = !cal.bookings; renderList(); } }, "Booking requests"),
@@ -2353,10 +2449,10 @@
       h("button", { class: "chip", type: "button", "aria-pressed": String(cal.view === "grid"), onclick: function () { cal.view = "grid"; renderList(); } }, "Calendar"),
       h("button", { class: "chip", type: "button", "aria-pressed": String(cal.view === "list"), onclick: function () { cal.view = "list"; renderList(); } }, "List"));
 
-    var anyFilter = cal.from || cal.sitter || cal.customer || cal.status !== "open" || cal.service;
+    var anyFilter = cal.from || cal.sitter || cal.customer || cal.status !== "open" || cal.service || cal.town;
     var top = h("div", { class: "edit-box" }, nav, filters, showRow,
       anyFilter ? h("p", { class: "small" }, h("a", { href: "#", onclick: function (e) {
-        e.preventDefault(); cal.from = cal.to = cal.sitter = cal.customer = cal.service = ""; cal.status = "open"; cal.day = ""; renderList();
+        e.preventDefault(); cal.from = cal.to = cal.sitter = cal.customer = cal.service = cal.town = ""; cal.status = "open"; cal.day = ""; renderList();
       } }, "Clear filters")) : null,
       legend());
     wrap.appendChild(top);
@@ -2553,6 +2649,8 @@
   var TABLE_TABS = { customers: "customers", booking_requests: "bookings", sitter_applications: "sitters" };
   var FIELD_LABELS = { full_name: "Name", email: "Email", phone: "Phone", whatsapp_ok: "WhatsApp OK", street_address: "Address",
     address_lat: "Map pin (lat)", address_lon: "Map pin (lon)", suburb_slug: "Suburb", home_suburb_slug: "Home suburb", area_other: "Other area",
+    town_slug: "Town", home_town_slug: "Home town", towns_covered: "Towns covered",
+    rate_visit_from: "Preferred rate, visit (from)", rate_day_from: "Preferred rate, day (from)", rate_night_from: "Preferred rate, night (from)",
     pets: "Pets", pet_types: "Pet types", pet_count: "Number of pets", pet_details: "Care notes", notes: "Owner's notes", vet_name: "Vet",
     vet_phone: "Vet phone", vet_address: "Vet address", start_date: "From", end_date: "To", service_code: "Service", status: "Status",
     matched_sitter_application_id: "Sitter", quoted_amount: "Price quoted", yoco_reference: "Yoco reference", paid_at: "Owner paid on",
@@ -2580,9 +2678,11 @@
     if (k === "id_front_path" || k === "id_back_path") return "photo stored";
     if (k === "matched_sitter_application_id" || k === "sitter_application_id") { var s = sitterById(v); return s ? s.full_name : "a sitter"; }
     if (k === "customer_id") { var c = customerById(v); return c ? c.full_name : "a customer"; }
-    if (k === "suburb_slug" || k === "home_suburb_slug") return state.suburbs[v] || v;
+    if (k === "suburb_slug" || k === "home_suburb_slug") return suburbName(v) || v;
+    if (k === "town_slug" || k === "home_town_slug") return AR.townName(v) || v;
+    if (k === "towns_covered" && Array.isArray(v)) return v.map(function (x) { return AR.shortTown(x); }).join(", ") || "(none)";
     if (k === "service_code") return serviceName(v);
-    if (k === "suburbs_covered" && Array.isArray(v)) return v.map(function (x) { return state.suburbs[x] || x; }).join(", ") || "(none)";
+    if (k === "suburbs_covered" && Array.isArray(v)) return v.map(function (x) { return suburbName(x) || x; }).join(", ") || "(none)";
     if (k === "services_offered" && Array.isArray(v)) return v.map(serviceName).join(", ") || "(none)";
     if (k === "pets" && Array.isArray(v)) return v.map(function (p) { return [p.name, PET_TYPE[p.type] || p.type, p.age].filter(Boolean).join(" "); }).join("; ") || "(none)";
     if (typeof v === "boolean") return v ? "Yes" : "No";
