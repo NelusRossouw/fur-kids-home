@@ -1,7 +1,8 @@
 # Fur Kids Home Sitters website
 
 The website for **Fur Kids Home Sitters**, trusted pet sitters across the Eastern Cape (based in Gqeberha).
-Live address (once the domain is active): https://furkidshome.co.za
+Live address: https://www.furkidshome.co.za (plain furkidshome.co.za forwards to it, see
+`redirect/` below). The Cloudflare address https://fur-kids-home.pages.dev also still works.
 
 It's a plain static site: HTML, CSS and a little JavaScript. There's nothing to install
 and no framework to update, so it's cheap and simple to host.
@@ -84,12 +85,17 @@ Cape Town, and redeploys automatically every time a change is merged on GitHub.
      API Keys). Never the secret key (`sb_secret_...`) or the `service_role` key.
    - `GEOAPIFY_KEY` (optional) = turns on the address lookup on the booking form. Free account at
      https://www.geoapify.com (3,000 lookups a day, no card). In its dashboard, restrict the key to
-     your domains (`furkidshome.co.za`, `*.fur-kids-home.pages.dev`). Without it, the address box is
+     your domains (`www.furkidshome.co.za`, `fur-kids-home.pages.dev`). Without it, the address box is
      a normal text box.
 5. Deploy. You get a free `*.pages.dev` address to check before the domain is live.
-6. **Custom domains > Set up a domain**, enter `furkidshome.co.za` and follow the steps.
-   At Vox, either move the domain's nameservers to Cloudflare (easiest), or add the
-   CNAME record Cloudflare shows you. Keep the Vox MX records so email keeps working.
+6. **Custom domains**: `www.furkidshome.co.za` is set up (a CNAME at Vox pointing to
+   `fur-kids-home.pages.dev`). The DNS stays at Vox, and the Vox MX and TXT records stay as
+   they are so email keeps working.
+7. **Plain furkidshome.co.za** still points to Vox shared hosting (it can't be a CNAME at Vox).
+   Upload `redirect/.htaccess` and `redirect/index.html` from this repo to that hosting's
+   `public_html` folder, and it forwards every visit to `https://www.furkidshome.co.za`.
+8. `siteUrl` in `public/js/settings.js` is the address used in every link we send (payment,
+   review and portal links), whichever address the admin is opened on.
 
 Netlify or Vercel work too, with the same build command and `public` as the output folder.
 
@@ -124,7 +130,7 @@ To set up a fresh project from scratch:
 
 ## Admin dashboard
 
-Go to `/admin/` on the site (for example https://fur-kids-home.pages.dev/admin/) and sign in.
+Go to `/admin/` on the site (https://www.furkidshome.co.za/admin/) and sign in.
 It shows every booking request, sitter application and contact message, and lets you:
 
 - move a booking from **new > contacted > matched > quoted > paid > completed**
@@ -184,8 +190,9 @@ The photo is shrunk and its location data removed before upload, and the old pho
 run `supabase/migrations/20261128n_sitter_photo.sql` once in the Supabase SQL Editor.
 
 **One-time setup** (Supabase > Authentication > URL Configuration):
-- Site URL: `https://furkidshome.co.za` (or `https://fur-kids-home.pages.dev` until the domain is live)
-- Redirect URLs: add `https://fur-kids-home.pages.dev/sitter/` and `https://furkidshome.co.za/sitter/`
+- Site URL: `https://www.furkidshome.co.za`
+- Redirect URLs: `https://www.furkidshome.co.za/sitter/`, `https://www.furkidshome.co.za/my/`,
+  `https://fur-kids-home.pages.dev/sitter/` and `https://fur-kids-home.pages.dev/my/`
 
 **Giving a sitter a login:** approve them in the admin, then in Supabase go to **Authentication >
 Users > Invite user** and enter the email from their application. They get an email, set a
@@ -231,7 +238,7 @@ WhatsApp, usually right after payment. Tapping `/my/#k=<key>` signs the owner in
 
 **Optional: email and password login.** Supabase > **Authentication > Users > Invite user** with the email on their
 customer record still works; the login links to the customer by email. For invites and password resets, add
-`https://fur-kids-home.pages.dev/my/` and `https://furkidshome.co.za/my/` to the Redirect URLs (Authentication > URL
+`https://fur-kids-home.pages.dev/my/` and `https://www.furkidshome.co.za/my/` to the Redirect URLs (Authentication > URL
 Configuration). Invite emails that open the home page are passed on to `/my/`; a sitter's login that lands there is
 handed on to `/sitter/`. The customer card shows whether they have an email login, with **Unlink email login**.
 
@@ -353,7 +360,7 @@ Everything stays off until it's set up. Each part works on its own:
    (`--no-verify-jwt`, since owners and Yoco aren't signed in), and `admin-payments` normally.
    They share code in `supabase/functions/_shared/`.
 3. Supabase > Edge Functions > **Secrets**:
-   - `SITE_URL`: `https://furkidshome.co.za` (or the pages.dev address for now)
+   - `SITE_URL`: `https://www.furkidshome.co.za` (also the default if it isn't set)
    - Card: `YOCO_SECRET_KEY` (`sk_test_...` first, `sk_live_...` when ready), from the Yoco portal
      under Selling online > Payment Gateway. Then press **Connect Yoco** under Payment setup in any
      booking, which registers the webhook and stores its secret. Press it again after switching to

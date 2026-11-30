@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://furkidshome.co.za/sitemap.xml
+Sitemap: https://www.furkidshome.co.za/sitemap.xml

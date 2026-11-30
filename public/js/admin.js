@@ -12,6 +12,8 @@
 
   var C = window.FKH_CONFIG || {};
   var S = window.FKH_SETTINGS || {};
+  // Public address for links sent to owners and sitters (see siteUrl in settings.js).
+  var SITE = (S.siteUrl || location.origin).replace(/\/+$/, "");
   var URL_ = (C.supabaseUrl || "").replace(/\/+$/, "");
   var KEY = C.supabaseAnonKey || "";
   var SESSION_KEY = "fkh-admin-session";
@@ -729,7 +731,7 @@
     var own = state.reviewsReady && b.review_token;
     var done = own && state.reviews.some(function (r) { return r.booking_request_id === b.id; });
     if (done) return h("p", { class: "small" }, h("span", { class: "badge s-paid", text: "Reviewed" }), " This owner has left a review. See the Reviews tab.");
-    var link = own ? location.origin + "/leave-a-review.html?t=" + b.review_token : (S.googleReviewUrl || (location.origin + "/review.html"));
+    var link = own ? SITE + "/leave-a-review.html?t=" + b.review_token : (S.googleReviewUrl || (SITE + "/review.html"));
     var ask = own ? "If you have a minute, please rate your sitting here. It helps other pet owners and your sitter: "
       : "If you have a minute, a short Google review would help us a lot: ";
     var wa = b.whatsapp_ok !== false && waLink(b.phone, "Hi " + firstName(b.full_name) + ", thank you for choosing Fur Kids Home Sitters! " +
@@ -1151,7 +1153,7 @@
   // last booking ends, and can be replaced or turned off here.
   function ownerLink(c) {
     return c && c.portal_link_key && c.portal_link_expires_at && new Date(c.portal_link_expires_at) > new Date()
-      ? location.origin + "/my/#k=" + c.portal_link_key : "";
+      ? SITE + "/my/#k=" + c.portal_link_key : "";
   }
   function ownerLinkCall(c, fn, args, reopen) {
     return api("rpc/" + fn, { method: "POST", body: args }).then(function (rows) {
@@ -2787,7 +2789,7 @@
     return WA.merge(state.templateRows).filter(function (t) { return !audience || t.audience === audience; });
   }
   function sitterFirst(s) { return s ? firstName(s.full_name) : ""; }
-  function portalLink() { return location.origin + "/sitter/"; }
+  function portalLink() { return SITE + "/sitter/"; }
   function bookingVars(b, s) {
     var names = Array.isArray(b.pets) ? b.pets.map(function (p) { return p && p.name; }) : [];
     var reviewed = state.reviews.some(function (r) { return r.booking_request_id === b.id; });
@@ -2797,8 +2799,8 @@
       dates: fmtDate(b.start_date) + " to " + fmtDate(b.end_date), start_date: fmtDate(b.start_date), end_date: fmtDate(b.end_date),
       suburb: suburbName(b.suburb_slug, b.area_other), amount: rand(b.quoted_amount), payout: rand(b.sitter_payout),
       reference: b.sitter_payout_reference || "", sitter_name: sitterFirst(s),
-      payment_link: b.pay_token && b.status !== "paid" && b.status !== "completed" ? location.origin + "/pay/?t=" + b.pay_token : "",
-      review_link: state.reviewsReady && b.review_token && !reviewed ? location.origin + "/leave-a-review.html?t=" + b.review_token : "",
+      payment_link: b.pay_token && b.status !== "paid" && b.status !== "completed" ? SITE + "/pay/?t=" + b.pay_token : "",
+      review_link: state.reviewsReady && b.review_token && !reviewed ? SITE + "/leave-a-review.html?t=" + b.review_token : "",
       portal_link: portalLink(), owner_portal_link: ownerLink(b.customer_id && customerById(b.customer_id))
     };
   }
@@ -2871,8 +2873,8 @@
     owner_name: "Sarah", pet_names: "Bella and Milo", pet_types: "dogs", pet_count: 2, service: "house sitting",
     dates: "12 Dec 2026 to 19 Dec 2026", start_date: "12 Dec 2026", end_date: "19 Dec 2026", suburb: "Durbanville",
     amount: "R2 660", payout: "R1 862", reference: "FKH Thandi 1219", sitter_name: "Thandi",
-    payment_link: "https://fur-kids-home.pages.dev/pay/?t=...", review_link: "https://fur-kids-home.pages.dev/leave-a-review.html?t=...",
-    portal_link: "https://fur-kids-home.pages.dev/sitter/", owner_portal_link: "https://fur-kids-home.pages.dev/my/#k=..."
+    payment_link: "https://www.furkidshome.co.za/pay/?t=...", review_link: "https://www.furkidshome.co.za/leave-a-review.html?t=...",
+    portal_link: "https://www.furkidshome.co.za/sitter/", owner_portal_link: "https://www.furkidshome.co.za/my/#k=..."
   };
   function templatesView() {
     var wrap = h("div", { class: "rates" });

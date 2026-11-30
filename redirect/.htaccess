@@ -1,0 +1,5 @@
+# Fur Kids Home Sitters: forward plain furkidshome.co.za to the real website.
+# Upload this file (and index.html) to public_html on the Vox hosting for furkidshome.co.za.
+# Keeps the page path, e.g. furkidshome.co.za/book.html -> https://www.furkidshome.co.za/book.html
+RewriteEngine On
+RewriteRule ^(.*)$ https://www.furkidshome.co.za/$1 [R=301,L]

@@ -20,7 +20,7 @@ export function serviceClient(): SupabaseClient {
 
 /** The public website address, without a trailing slash. */
 export function siteUrl(): string {
-  return (env("SITE_URL") || "https://furkidshome.co.za").replace(/\/+$/, "");
+  return (env("SITE_URL") || "https://www.furkidshome.co.za").replace(/\/+$/, "");
 }
 
 export function payLink(token: string): string {
