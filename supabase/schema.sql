@@ -2220,7 +2220,7 @@ end $$;
 -- =====================================================================
 -- In the admin, "Create owner portal link" on a booking (or customer) makes
 -- one private link for that customer, like
---   https://furkidshome.co.za/my/#k=3f9c...
+--   https://www.furkidshome.co.za/my/#k=3f9c...
 -- Send it on WhatsApp after payment. Tapping it signs the owner in to the
 -- owner portal straight away: no email invite, no password.
 --

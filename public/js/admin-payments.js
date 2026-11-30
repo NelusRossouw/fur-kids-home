@@ -59,7 +59,7 @@
     var msg = h("p", { class: "save-msg", role: "status" });
     function say(text, kind) { msg.className = "save-msg" + (kind ? " " + kind : ""); msg.textContent = text || ""; }
 
-    var siteUrl = location.origin;
+    var siteUrl = ((window.FKH_SETTINGS || {}).siteUrl || location.origin).replace(/\/+$/, "");
     function link() { return siteUrl + "/pay/?t=" + b.pay_token; }
 
     box.appendChild(h("h3", { text: "Payment" }));
