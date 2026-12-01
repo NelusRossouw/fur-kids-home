@@ -92,8 +92,10 @@ Cape Town, and redeploys automatically every time a change is merged on GitHub.
    `fur-kids-home.pages.dev`). The DNS stays at Vox, and the Vox MX and TXT records stay as
    they are so email keeps working.
 7. **Plain furkidshome.co.za** still points to Vox shared hosting (it can't be a CNAME at Vox).
-   Upload `redirect/.htaccess` and `redirect/index.html` from this repo to that hosting's
-   `public_html` folder, and it forwards every visit to `https://www.furkidshome.co.za`.
+   `redirect/.htaccess` and `redirect/index.html` from this repo are uploaded to that hosting's
+   web folder (`www/html`), and it forwards every visit to `https://www.furkidshome.co.za`.
+   A free Let's Encrypt certificate is installed there for `furkidshome.co.za`. The `.htaccess`
+   leaves `/.well-known/` alone so the certificate can renew by itself every 90 days.
 8. `siteUrl` in `public/js/settings.js` is the address used in every link we send (payment,
    review and portal links), whichever address the admin is opened on.
 
@@ -203,7 +205,9 @@ to a few an hour on the free plan; that's plenty for invites.)
 **Check-in emails** to you and the owner are built (`supabase/functions/notify-checkin`) but stay
 off until email is set up:
 1. Create a free account at https://resend.com and add the domain `furkidshome.co.za`; add the DNS
-   records it shows at Vox. Create an API key.
+   records it shows at Vox (done: TXT `resend._domainkey`, CNAMEs `rsend` and `send`, TXT `_dmarc`
+   `v=DMARC1; p=none;`; Vox wants TXT values in quotes). Once Resend says **Verified**, create an
+   API key with **Sending access** for `furkidshome.co.za` only.
 2. Supabase > Edge Functions: deploy `notify-checkin` (or ask Claude), then under **Secrets** add
    `RESEND_API_KEY`, `NOTIFY_FROM` = `Fur Kids Home Sitters <bookings@furkidshome.co.za>` and
    `ADMIN_EMAIL` = `bookings@furkidshome.co.za`.

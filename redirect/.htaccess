@@ -1,5 +1,7 @@
 # Fur Kids Home Sitters: forward plain furkidshome.co.za to the real website.
-# Upload this file (and index.html) to public_html on the Vox hosting for furkidshome.co.za.
+# Upload this file (and index.html) to the web folder (www/html) on the Vox hosting for furkidshome.co.za.
 # Keeps the page path, e.g. furkidshome.co.za/book.html -> https://www.furkidshome.co.za/book.html
+# /.well-known/ is left alone, so the Let's Encrypt certificate can renew by itself every 90 days.
 RewriteEngine On
+RewriteCond %{REQUEST_URI} !^/\.well-known/
 RewriteRule ^(.*)$ https://www.furkidshome.co.za/$1 [R=301,L]
