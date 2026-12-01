@@ -27,6 +27,12 @@
     });
   }
 
+  // "27799439793" -> "079 943 9793" (how South Africans write a cell number).
+  function localNumber(n) {
+    var m = /^27(\d{2})(\d{3})(\d{4})$/.exec(n);
+    return m ? "0" + m[1] + " " + m[2] + " " + m[3] : "+" + n;
+  }
+
   // WhatsApp links: <a data-wa="Optional prefilled message">
   function waHref(text) {
     var msg = text || "Hi Fur Kids Home Sitters!";
@@ -47,7 +53,7 @@
     }
   });
   document.querySelectorAll("[data-wa-number]").forEach(function (el) {
-    el.textContent = S.whatsappNumber ? "+" + S.whatsappNumber : "Coming soon";
+    el.textContent = S.whatsappNumber ? localNumber(S.whatsappNumber) : "Coming soon";
   });
 
   // Email links: <a data-email="email|bookingsEmail|sittersEmail">

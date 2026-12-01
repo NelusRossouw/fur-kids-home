@@ -50,9 +50,11 @@ supabase/functions/       Edge Functions (notify-checkin: check-in emails via Re
 
 ## Everyday changes
 
-- **WhatsApp number:** open `public/js/settings.js` and set `whatsappNumber`, digits only in
-  international format, e.g. `"27821234567"`. Until it's set, every WhatsApp button falls back
-  to email and the floating WhatsApp button is hidden.
+- **WhatsApp number:** `whatsappNumber` in `public/js/settings.js`, digits only in international
+  format. It is `"27799439793"` (079 943 9793). Change it there and every WhatsApp button and the
+  footer number update. Left empty, every WhatsApp button falls back to email and the floating
+  WhatsApp button is hidden. The footers also have the number typed in (`data-wa-number`) for
+  visitors without JavaScript, so update those too.
 - **Facebook link:** set `facebookUrl` in the same file.
 - **Google reviews:** once your Google Business Profile is live, open it, click **Ask for reviews**
   (or "Get more reviews"), copy the link, and paste it into `googleReviewUrl` in the same file.
