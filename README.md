@@ -50,14 +50,16 @@ supabase/functions/       Edge Functions (notify-checkin: check-in emails via Re
 
 ## Everyday changes
 
-- **WhatsApp number:** open `public/js/settings.js` and set `whatsappNumber`, digits only in
-  international format, e.g. `"27821234567"`. Until it's set, every WhatsApp button falls back
-  to email and the floating WhatsApp button is hidden.
+- **WhatsApp number:** `whatsappNumber` in `public/js/settings.js`, digits only in international
+  format. It is `"27799439793"` (079 943 9793). Change it there and every WhatsApp button and the
+  footer number update. Left empty, every WhatsApp button falls back to email and the floating
+  WhatsApp button is hidden. The footers also have the number typed in (`data-wa-number`) for
+  visitors without JavaScript, so update those too.
 - **Facebook link:** set `facebookUrl` in the same file.
-- **Google reviews:** once your Google Business Profile is live, open it, click **Ask for reviews**
-  (or "Get more reviews"), copy the link, and paste it into `googleReviewUrl` in the same file.
-  Until then the "Leave us a Google review" links stay hidden and `/review.html` asks for feedback
-  by the contact form instead.
+- **Google reviews:** `googleReviewUrl` in the same file is the Google Business Profile's
+  **Ask for reviews** link (`https://g.page/r/CR1HdTkbCkVuEBM/review`). It shows the "Leave us a
+  Google review" links, and owners who give 4 or 5 stars are asked to copy their review to Google.
+  Left empty, those links stay hidden and `/review.html` asks for feedback by the contact form.
 - **Prices and text:** edit the HTML pages directly. Prices show as "from" prices: the
   final price depends on the extras in the quote.
 - **Areas (province > town or city > suburb):** the list lives in `public/js/areas-data.js`
