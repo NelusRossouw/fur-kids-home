@@ -14,5 +14,5 @@ window.FKH_SETTINGS = {
   instagramUrl: "https://www.instagram.com/furkidshomesitters/",
   // Google review link from your Google Business Profile ("Ask for reviews" > copy link),
   // e.g. "https://g.page/r/XXXXXXXX/review". Leave empty and the review buttons stay hidden.
-  googleReviewUrl: ""
+  googleReviewUrl: "https://g.page/r/CR1HdTkbCkVuEBM/review"
 };
