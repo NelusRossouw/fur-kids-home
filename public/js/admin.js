@@ -813,6 +813,7 @@
         vars: function () { return bookingVars(b, sitterById(b.matched_sitter_application_id)); },
         pick: suggestedOwnerTemplate(b) }),
       customerLink(b),
+      extensionLinks(b),
       b.customer_id && ["quoted", "paid", "completed"].indexOf(b.status) !== -1
         ? ownerPortalBox(customerById(b.customer_id), b, b, function () { openDetail("bookings", b.id); }) : null,
       h("h3", { text: "Request" }),
@@ -965,6 +966,7 @@
       token: function () { return ensureFresh().then(function (s) { return s.access_token; }); },
       refresh: function (stayPut) { return loadAll().then(function () { if (!stayPut) openDetail("bookings", b.id, "Payment recorded"); }); }
     }));
+    if (["cancelled", "spam"].indexOf(b.status) === -1) wrap.appendChild(editSection("Extend this booking", extendForm(b, sel)));
     wrap.appendChild(nearestSitters(b, approved, function (id) {
       sel.value = id; sel.dispatchEvent(new Event("change"));
       sel.scrollIntoView({ behavior: "smooth", block: "center" }); sel.focus();
@@ -977,6 +979,92 @@
     wrap.appendChild(deleteButton("Delete this booking", "Delete the booking for " + b.full_name + " (" + fmtDate(b.start_date) +
       ")? Its check-ins and payments are deleted with it.", "booking_requests", "id", b.id, "bookings"));
     return wrap;
+  }
+
+  // ---------- Extensions
+  // When an owner extends a sit, the extra days become their own linked booking with the
+  // owner, pets, address, vet and sitter copied over. It gets its own price, payment link,
+  // invoice and sitter payout, so a booking that is already paid is never changed.
+  function addDays(d, n) {
+    var dt = new Date(d + "T12:00:00"); dt.setDate(dt.getDate() + n);
+    return dateInput(dt.toISOString());
+  }
+  // House sits count nights, so the extension starts on the old last day. Visits and walks
+  // count days, so it starts the day after.
+  function extensionStart(b) { return b.service_code === "house_sit" ? b.end_date : addDays(b.end_date, 1); }
+  function extensionLinks(b) {
+    var parent = b.extends_request_id && state.bookings.filter(function (x) { return x.id === b.extends_request_id; })[0];
+    var kids = state.bookings.filter(function (x) { return x.extends_request_id === b.id; });
+    if (!parent && !kids.length) return null;
+    function go(x, label) {
+      return h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { openDetail("bookings", x.id); } },
+        label + " " + fmtDate(x.start_date) + " to " + fmtDate(x.end_date) + " (" + x.status + ")");
+    }
+    return h("p", { class: "contact-row" },
+      parent ? go(parent, "Extension of") : null,
+      kids.map(function (k) { return go(k, "Extended:"); }));
+  }
+  function extendForm(b, sitterSel) {
+    var startDay = extensionStart(b);
+    var end = h("input", { type: "date", min: b.service_code === "house_sit" ? addDays(b.end_date, 1) : startDay });
+    var quoted = h("input", { type: "text", inputmode: "decimal" });
+    var payout = h("input", { type: "text", inputmode: "decimal" });
+    var info = h("div", { class: "margin-line suggest" });
+    function draft() { return Object.assign({}, b, { start_date: startDay, end_date: end.value }); }
+    function update() {
+      info.textContent = "";
+      if (!end.value) return;
+      var d = draft(), n = nights(d.start_date, d.end_date);
+      var len = b.service_code === "house_sit" ? n + (n === 1 ? " extra night" : " extra nights") : (n + 1) + (n === 0 ? " extra day" : " extra days");
+      var parts = [fmtDate(d.start_date) + " to " + fmtDate(d.end_date) + " (" + len + "). "];
+      var g = suggestPrice(sitterById(sitterSel.value || b.matched_sitter_application_id), d);
+      if (g) parts.push("Suggested: ", h("b", { text: rand(g.quote) }), ", sitter gets ", h("b", { text: rand(g.payout) }), ". ",
+        h("button", { class: "btn-small btn-ghost-dark", type: "button", onclick: function () { quoted.value = g.quote; payout.value = g.payout; } }, "Use these amounts"));
+      append(info, parts);
+    }
+    end.addEventListener("change", update);
+    var row = saveRow();
+    row.btn.textContent = "Create the extension";
+    var form = h("form", { class: "edit-box" },
+      h("p", { class: "hint", text: "Makes a new booking for the extra days, linked to this one, with the same owner, pets, address, vet and sitter. " +
+        "It has its own price, payment link, invoice and sitter payout, so this booking stays as it is." }),
+      h("div", { class: "field-row" }, field("New last day", end), h("div")),
+      info,
+      h("div", { class: "field-row" }, field("Extra price to owner (R)", quoted), field("Extra sitter payout (R)", payout)),
+      row.el);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var extra, ins;
+      try {
+        if (!end.value) throw new Error("Choose the new last day");
+        if (end.value <= b.end_date) throw new Error("The new last day must be after " + fmtDate(b.end_date));
+        extra = {
+          status: "quoted",
+          matched_sitter_application_id: sitterSel.value || b.matched_sitter_application_id || null,
+          quoted_amount: num(quoted.value, "Extra price"),
+          sitter_payout: num(payout.value, "Extra sitter payout"),
+          customer_id: b.customer_id || null,
+          extends_request_id: b.id,
+          admin_notes: "Extension of the booking " + fmtDate(b.start_date) + " to " + fmtDate(b.end_date) +
+            (b.payment_reference ? " (" + b.payment_reference + ")" : "") + "."
+        };
+        if (extra.quoted_amount == null) throw new Error("Enter the extra price to the owner");
+        if (!extra.matched_sitter_application_id) extra.status = "contacted";
+        // Only the columns the public form may set go in the insert; the rest follow as an admin update.
+        ins = { popia_consent: true, source: "admin", start_date: startDay, end_date: end.value };
+        ["full_name", "email", "phone", "whatsapp_ok", "service_code", "suburb_slug", "area_other", "town_slug",
+          "street_address", "address_lat", "address_lon", "pet_count", "pet_types", "pets", "pet_details", "notes",
+          "vet_name", "vet_phone", "vet_address"].forEach(function (k) { if (b[k] != null) ins[k] = b[k]; });
+      } catch (err) { row.msg.className = "save-msg err"; row.msg.textContent = err.message; return; }
+      savedBy(row.btn, row.msg, function () {
+        return insertRow("booking_requests", ins).then(function (nb) {
+          return patch("booking_requests", nb.id, extra);
+        }).then(function (nb) {
+          return loadAll().then(function () { openDetail("bookings", nb.id, "Extension created. Send the payment link below."); });
+        });
+      });
+    });
+    return form;
   }
 
   function sitterDetail(s) {
