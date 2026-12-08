@@ -55,7 +55,7 @@ supabase/functions/       Edge Functions (notify-checkin: check-in emails via Re
   footer number update. Left empty, every WhatsApp button falls back to email and the floating
   WhatsApp button is hidden. The footers also have the number typed in (`data-wa-number`) for
   visitors without JavaScript, so update those too.
-- **Facebook link:** set `facebookUrl` in the same file.
+- **Social links:** `facebookUrl`, `instagramUrl` and `tiktokUrl` (https://www.tiktok.com/@fur.kids.home.sitt) in the same file.
 - **Google reviews:** `googleReviewUrl` in the same file is the Google Business Profile's
   **Ask for reviews** link (`https://g.page/r/CR1HdTkbCkVuEBM/review`). It shows the "Leave us a
   Google review" links, and owners who give 4 or 5 stars are asked to copy their review to Google.
