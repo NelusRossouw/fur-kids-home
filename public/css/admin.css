@@ -218,6 +218,8 @@ span.thumb { display: grid; place-items: center; overflow: hidden; }
 .pay-setup { margin-top: 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 14px; }
 .pay-setup summary { cursor: pointer; font: 600 1rem var(--font-head); color: var(--blue); }
 .pay-setup input[type="text"] { width: 100%; }
+.pay-setup-tab input[type="text"] { width: 100%; }
+.pay-setup-tab h4 { margin-top: 18px; }
 
 /* WhatsApp messages */
 .wa-box { border: 1px solid #DCE9E0; background: #F4FAF6; border-radius: 10px; padding: 12px; margin: 12px 0; }
