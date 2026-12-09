@@ -215,20 +215,22 @@
       } else {
         body.appendChild(h("p", { class: "small", text: s.zoho.connected
           ? "Connected to " + (s.zoho.org_name || "your organisation") + " (zoho." + s.zoho.dc + ")." + (s.zoho.tax ? " VAT is added (prices include VAT)." : " No VAT (not registered).")
-          : "Almost there. In the Zoho Self Client, open Generate Code, paste the scopes below, choose 10 minutes, then paste the code here." }));
+          : "Almost there. In the Zoho Self Client, open Generate Code, paste all the scopes below, choose 10 minutes, then paste the code here. Each code works once, so make a new one for every try." }));
         var scopes = h("input", { type: "text", readonly: true, value: s.zoho.scopes });
         var code = h("input", { type: "text", placeholder: "1000.xxxxxxxx...", autocomplete: "off" });
+        var orgIn = h("input", { type: "text", inputmode: "numeric", placeholder: "e.g. 949303302", autocomplete: "off", value: s.zoho.org_id || "" });
         var zBtn = h("button", { class: "btn-small btn-solid", type: "button" }, s.zoho.connected ? "Reconnect Zoho" : "Connect Zoho");
         var zMsg = h("span", { class: "save-msg" });
         zBtn.addEventListener("click", function () {
           if (!code.value.trim()) { zMsg.className = "save-msg err"; zMsg.textContent = "Paste the code first."; return; }
           zBtn.disabled = true; zMsg.className = "save-msg"; zMsg.textContent = "Connecting...";
-          fn({ action: "connect_zoho", code: code.value.trim() }).then(function (r) {
+          fn({ action: "connect_zoho", code: code.value.trim(), org_id: orgIn.value.replace(/\D/g, "") }).then(function (r) {
             zMsg.className = "save-msg ok"; zMsg.textContent = "Connected to " + (r.org_name || "Zoho") + ".";
             return getStatus(fn, true).then(draw);
           }).catch(function (e) { zMsg.className = "save-msg err"; zMsg.textContent = e.message; zBtn.disabled = false; });
         });
         body.appendChild(ctx.field("Scopes to paste in Zoho", scopes));
+        body.appendChild(ctx.field("Zoho organisation ID", orgIn, "The number in the Zoho Invoice web address, after /app/. Makes sure invoices go to Fur Kids if your login has more than one business."));
         body.appendChild(ctx.field("Code from Zoho", code));
         body.appendChild(h("div", { class: "save-row" }, zBtn, zMsg));
       }

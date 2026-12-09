@@ -5,7 +5,7 @@
 //
 // POST { action: "status" }
 // POST { action: "connect_yoco" }                     registers the webhook, saves its secret
-// POST { action: "connect_zoho", code }               swaps a Self Client code for a refresh token
+// POST { action: "connect_zoho", code, org_id? }     swaps a Self Client code for a refresh token
 // POST { action: "send_link", booking_id, email }     makes/updates the Zoho invoice (emails it if email), returns the pay link
 // POST { action: "mark_paid", booking_id, method, amount, paid_on, reference }   EFT or other manual payment
 import {
@@ -41,6 +41,7 @@ Deno.serve(async (req) => {
           configured: zohoConfigured(),
           connected: zohoConfigured() && !!(z.refresh_token && z.org_id),
           org_name: z.org_name || null,
+          org_id: z.org_id || env("ZOHO_ORG_ID") || null,
           dc: env("ZOHO_DC") || "com",
           scopes: ZOHO_SCOPES,
           tax: !!env("ZOHO_TAX_ID"),
@@ -65,7 +66,9 @@ Deno.serve(async (req) => {
     if (action === "connect_zoho") {
       const code = String(input.code || "").trim();
       if (!/^[\w.-]{10,300}$/.test(code)) return json({ error: "Paste the code from the Zoho Self Client's Generate Code tab." }, 400);
-      const s = await connectZoho(db, code);
+      const orgId = String(input.org_id || "").replace(/\D/g, "");
+      if (orgId && orgId.length > 20) return json({ error: "The organisation ID is the number in the Zoho Invoice web address." }, 400);
+      const s = await connectZoho(db, code, orgId);
       return json({ ok: true, org_name: s.org_name });
     }
 

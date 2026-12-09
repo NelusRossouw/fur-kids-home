@@ -5,8 +5,9 @@
 // api-console.zoho.com) and ZOHO_DC (com, eu, in, com.au, jp, ca or sa:
 // the end of the address you see when signed in to Zoho). Optional:
 // ZOHO_TAX_ID, only once VAT registered (prices are then treated as VAT
-// inclusive). The refresh token and organisation id are saved in the
-// integration_settings table by "Connect Zoho" in the admin.
+// inclusive); ZOHO_ORG_ID, the organisation to use when the login has several.
+// The refresh token and organisation id are saved in the integration_settings
+// table by "Connect Zoho" in the admin.
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { type Booking, env, fmtDate, getSetting, payLink, setSetting } from "./common.ts";
 
@@ -66,9 +67,33 @@ async function tokenRequest(params: Record<string, string>) {
   return body as { access_token: string; refresh_token?: string; expires_in?: number };
 }
 
-/** Swaps a Self Client code (valid 10 minutes) for a refresh token, and finds the organisation. */
-export async function connectZoho(db: SupabaseClient, code: string): Promise<ZohoState> {
+type ZohoOrg = { organization_id: string; name: string; is_default_org?: boolean };
+
+/** Zoho's own error text from an API answer, for messages the admin can act on. */
+function zohoError(body: { message?: string; code?: number }, r: Response) {
+  return body.message ? `${body.message}${body.code != null ? ` (Zoho code ${body.code})` : ""}` : `HTTP ${r.status}`;
+}
+
+/**
+ * Picks the Fur Kids organisation. An organisation id typed in the admin (or the
+ * ZOHO_ORG_ID secret) wins. Otherwise the list from Zoho: the only one, else the one
+ * named Fur Kids. With several and no match, it asks for the id,
+ * so invoices never land in another business.
+ */
+function chooseOrg(orgs: ZohoOrg[]): ZohoOrg {
+  if (orgs.length === 1) return orgs[0];
+  const named = orgs.filter((o) => /fur\s*kids/i.test(o.name || ""));
+  if (named.length === 1) return named[0];
+  throw new Error(
+    `Zoho has ${orgs.length} organisations (${orgs.map((o) => `${o.name} ${o.organization_id}`).join(", ")}). ` +
+      "Type the Fur Kids organisation ID in the box and connect again.",
+  );
+}
+
+/** Swaps a Self Client code (valid 10 minutes, single use) for a refresh token, and finds the organisation. */
+export async function connectZoho(db: SupabaseClient, code: string, orgIdIn = ""): Promise<ZohoState> {
   if (!zohoConfigured()) throw new Error("Add ZOHO_CLIENT_ID and ZOHO_CLIENT_SECRET in Supabase secrets first");
+  const orgId = (orgIdIn || env("ZOHO_ORG_ID") || "").replace(/\D/g, "");
   const t = await tokenRequest({ grant_type: "authorization_code", code: code.trim() });
   if (!t.refresh_token) throw new Error("Zoho didn't return a refresh token. Generate a new code and try again.");
   const state: ZohoState = {
@@ -77,13 +102,35 @@ export async function connectZoho(db: SupabaseClient, code: string): Promise<Zoh
     expires_at: Date.now() + ((t.expires_in || 3600) - 120) * 1000,
     dc: dc().key,
   };
-  const r = await fetch(`${dc().api}/invoice/v3/organizations`, {
-    headers: { Authorization: `Zoho-oauthtoken ${t.access_token}` },
-  });
+  const auth = { Authorization: `Zoho-oauthtoken ${t.access_token}` };
+  // The organisation list needs the ZohoInvoice.settings.READ scope; without it we can
+  // still connect when the organisation id is known.
+  const r = await fetch(`${dc().api}/invoice/v3/organizations`, { headers: auth });
   const body = await r.json().catch(() => ({}));
-  const orgs = (body.organizations || []) as { organization_id: string; name: string; is_default_org?: boolean }[];
-  const org = orgs.find((o) => o.is_default_org) || orgs[0];
-  if (!org) throw new Error("No Zoho Invoice organisation found. Create one in Zoho Invoice first.");
+  const orgs = (r.ok && Array.isArray(body.organizations) ? body.organizations : []) as ZohoOrg[];
+  if (!r.ok || body.code) console.warn("Zoho organizations lookup:", r.status, JSON.stringify(body).slice(0, 300));
+
+  let org: ZohoOrg | undefined;
+  if (orgId) {
+    org = orgs.find((o) => String(o.organization_id) === orgId);
+    if (!org && orgs.length) {
+      throw new Error(`Organisation ${orgId} isn't in this Zoho login. It has: ${orgs.map((o) => `${o.name} ${o.organization_id}`).join(", ")}.`);
+    }
+    if (!org) {
+      // No list (scope missing): check the id works by reading one contact.
+      const c = await fetch(`${dc().api}/invoice/v3/contacts?organization_id=${orgId}&per_page=1`, { headers: auth });
+      const cb = await c.json().catch(() => ({}));
+      if (!c.ok || cb.code) throw new Error(`Zoho refused organisation ${orgId}: ${zohoError(cb, c)}. Check the ID and ZOHO_DC.`);
+      org = { organization_id: orgId, name: "Zoho Invoice organisation " + orgId };
+    }
+  } else if (orgs.length) {
+    org = chooseOrg(orgs);
+  } else {
+    throw new Error(
+      `Zoho didn't list your organisations (${zohoError(body, r)}). Type the organisation ID (the number in the ` +
+        "Zoho Invoice web address, after /app/) in the box, generate a new code and connect again.",
+    );
+  }
   state.org_id = String(org.organization_id);
   state.org_name = org.name;
   await setSetting(db, "zoho", state);
