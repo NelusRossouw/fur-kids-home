@@ -2,7 +2,7 @@
 
    Shown in each booking: the payment link (card via Yoco, or EFT with the
    booking's reference), the Zoho invoice, the payments received, and a
-   "Mark paid by EFT" form. Plus "Payment setup" to connect Yoco and Zoho.
+   "Mark paid by EFT" form. The Payment setup tab (setupView) connects Yoco and Zoho.
 
    Everything sensitive happens in the admin-payments edge function, which
    checks that the caller is an admin. Keys never reach the browser. */
@@ -173,23 +173,35 @@
       box.appendChild(form);
     }
 
-    if (!simple) box.appendChild(setupBox(ctx, fn, setupNote));
+    if (!simple) getStatus(fn).then(function (st) {
+      var m = missing(st);
+      if (m.length) setupNote.textContent = "Not set up yet: " + m.join(", ") + ". See the Payment setup tab.";
+    }).catch(function () { /* function not deployed yet */ });
     return box;
   }
 
-  function setupBox(ctx, fn, note) {
-    var h = ctx.h;
-    var det = h("details", { class: "pay-setup" }, h("summary", { text: "Payment setup (Yoco, Zoho, EFT)" }));
-    var body = h("div");
-    det.appendChild(body);
+  function missing(s) {
+    var out = [];
+    if (!s.yoco.key) out.push("card payments (Yoco)");
+    if (!s.eft) out.push("EFT bank details");
+    if (!s.zoho.connected) out.push("Zoho invoices");
+    return out;
+  }
+
+  // The Payment setup tab: one place to connect Yoco and Zoho and check EFT.
+  function setupView(ctx) {
+    var h = ctx.h, fn = makeApi(ctx);
+    var note = h("p", { class: "muted" });
+    var body = h("div", null, h("p", { class: "muted", text: "Loading..." }));
+    var panel = h("div", { class: "panel pay-setup-tab" },
+      h("h2", { class: "rates-h", text: "Payment setup" }),
+      h("p", { class: "muted", text: "Connect card payments (Yoco) and invoices (Zoho Invoice), and check the EFT bank details. You only do this once; each booking's Payment section then works by itself." }),
+      note, body);
 
     function draw(s) {
       body.textContent = "";
-      var missing = [];
-      if (!s.yoco.key) missing.push("card payments (Yoco)");
-      if (!s.eft) missing.push("EFT bank details");
-      if (!s.zoho.connected) missing.push("Zoho invoices");
-      note.textContent = missing.length ? "Not set up yet: " + missing.join(", ") + ". See Payment setup below." : "";
+      var m = missing(s);
+      note.textContent = m.length ? "Not set up yet: " + m.join(", ") + "." : "Everything is set up.";
 
       // Yoco
       var yocoState = !s.yoco.key ? "Not set up. Add YOCO_SECRET_KEY in Supabase > Edge Functions > Secrets."
@@ -242,11 +254,12 @@
         : "Not set up. Add EFT_BANK, EFT_ACCOUNT_NAME, EFT_ACCOUNT_NUMBER, EFT_BRANCH_CODE and EFT_ACCOUNT_TYPE in Supabase secrets." }));
     }
 
-    getStatus(fn).then(draw).catch(function (e) {
+    getStatus(fn, true).then(draw).catch(function (e) {
+      body.textContent = "";
       note.textContent = "Payments aren't set up yet (" + e.message + ").";
       body.appendChild(h("p", { class: "small", text: "Deploy the pay, admin-payments and yoco-webhook functions and run the payments SQL. See the README." }));
     });
-    return det;
+    return h("div", { class: "rates" }, panel);
   }
 
   function copy(text, btn) {
@@ -256,5 +269,5 @@
     });
   }
 
-  window.FKHPayments = { panel: panel };
+  window.FKHPayments = { panel: panel, setupView: setupView };
 })();

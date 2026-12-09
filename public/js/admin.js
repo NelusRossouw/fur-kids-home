@@ -542,7 +542,7 @@
       t.setAttribute("aria-selected", String(t.getAttribute("data-tab") === tab));
     });
     // The list tools (filters, search, export) don't apply to the Rates screen.
-    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun" || tab === "stats" || tab === "whatsapp" || tab === "history" || tab === "calendar";
+    $("search").hidden = $("export").hidden = tab === "rates" || tab === "payrun" || tab === "stats" || tab === "whatsapp" || tab === "history" || tab === "calendar" || tab === "paysetup";
 
     renderChips(); renderList();
   }
@@ -580,6 +580,10 @@
     if (state.tab === "stats") { list.appendChild(statsView()); return; }
     if (state.tab === "whatsapp") { list.appendChild(templatesView()); return; }
     if (state.tab === "history") { list.appendChild(historyView()); return; }
+    if (state.tab === "paysetup") {
+      list.appendChild(window.FKHPayments ? window.FKHPayments.setupView(payCtx()) : h("p", { class: "empty", text: "Refresh the page." }));
+      return;
+    }
     if (state.tab === "calendar") { list.appendChild(calendarView()); return; }
     var rows = currentRows();
     if (!rows.length) { list.appendChild(h("p", { class: "empty", text: "Nothing here yet." })); return; }
@@ -798,6 +802,12 @@
     }))];
   }
 
+  // What js/admin-payments.js needs from this page.
+  function payCtx() {
+    return { h: h, facts: facts, field: field, rand: rand, fmtDate: fmtDate, fmtDateTime: fmtDateTime, today: today,
+      waLink: waLink, firstName: firstName, serviceName: serviceName, api: api, patch: patch, url: URL_, key: KEY,
+      token: function () { return ensureFresh().then(function (s) { return s.access_token; }); } };
+  }
   function bookingDetail(b) {
     var n = nights(b.start_date, b.end_date);
     var length = b.service_code === "house_sit" ? n + (n === 1 ? " night" : " nights") : (n + 1) + ((n + 1) === 1 ? " day" : " days");
@@ -960,12 +970,9 @@
     }, "bookings");
 
     // Payments panel (js/admin-payments.js): payment link, Zoho invoice, mark paid by EFT.
-    if (window.FKHPayments) wrap.appendChild(window.FKHPayments.panel(b, {
-      h: h, facts: facts, field: field, rand: rand, fmtDate: fmtDate, fmtDateTime: fmtDateTime, today: today,
-      waLink: waLink, firstName: firstName, serviceName: serviceName, api: api, patch: patch, url: URL_, key: KEY,
-      token: function () { return ensureFresh().then(function (s) { return s.access_token; }); },
+    if (window.FKHPayments) wrap.appendChild(window.FKHPayments.panel(b, Object.assign(payCtx(), {
       refresh: function (stayPut) { return loadAll().then(function () { if (!stayPut) openDetail("bookings", b.id, "Payment recorded"); }); }
-    }));
+    })));
     if (["cancelled", "spam"].indexOf(b.status) === -1) wrap.appendChild(editSection("Extend this booking", extendForm(b, sel)));
     wrap.appendChild(nearestSitters(b, approved, function (id) {
       sel.value = id; sel.dispatchEvent(new Event("change"));
