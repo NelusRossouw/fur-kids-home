@@ -10,7 +10,7 @@ window.FKH_SETTINGS = {
   email: "hello@furkidshome.co.za",
   bookingsEmail: "bookings@furkidshome.co.za",
   sittersEmail: "sitters@furkidshome.co.za",
-  facebookUrl: "https://www.facebook.com/share/1FdB7pq8ZE/",
+  facebookUrl: "https://www.facebook.com/FurKidsHomeSitters",
   instagramUrl: "https://www.instagram.com/furkidshomesitters/",
   tiktokUrl: "https://www.tiktok.com/@fur.kids.home.sitt",
   // Google review link from your Google Business Profile ("Ask for reviews" > copy link),
